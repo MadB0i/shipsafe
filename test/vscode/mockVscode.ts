@@ -129,6 +129,21 @@ export class MockUri {
     return MockUri.file(path.join(base.fsPath, ...pathSegments));
   }
 
+  static parse(value: string): MockUri {
+    if (value.startsWith('file://')) {
+      try {
+        const parsed = new URL(value);
+        const rawPath = decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+        return new MockUri('file', path.resolve(rawPath), value);
+      } catch {
+        return new MockUri('file', value, value);
+      }
+    }
+    const colonIdx = value.indexOf(':');
+    const scheme = colonIdx > 0 ? value.slice(0, colonIdx) : 'https';
+    return new MockUri(scheme, value, value);
+  }
+
   private constructor(
     public readonly scheme: string,
     public readonly fsPath: string,
@@ -299,11 +314,60 @@ class MockEmitter<T> {
   }
 }
 
+export interface MockSecretStorage {
+  readonly backingMap: Map<string, string>;
+  get(key: string): Promise<string | undefined>;
+  store(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  keys(): Promise<string[]>;
+  onDidChange: (listener: Listener<{ key: string }>) => { dispose(): void };
+}
+
+export function createMockSecretStorage(
+  initial?: Record<string, string>
+): MockSecretStorage {
+  const backingMap = new Map<string, string>(Object.entries(initial ?? {}));
+  const changeEmitter = new MockEmitter<{ key: string }>();
+
+  return {
+    backingMap,
+    async get(key: string): Promise<string | undefined> {
+      return backingMap.get(key);
+    },
+    async store(key: string, value: string): Promise<void> {
+      backingMap.set(key, value);
+      changeEmitter.fire({ key });
+    },
+    async delete(key: string): Promise<void> {
+      backingMap.delete(key);
+      changeEmitter.fire({ key });
+    },
+    async keys(): Promise<string[]> {
+      return [...backingMap.keys()];
+    },
+    onDidChange: changeEmitter.event,
+  };
+}
+
 export interface MockVscodeState {
   workspaceFolders: MockWorkspaceFolder[];
   activeTextEditor: MockTextEditor | undefined;
   scanOnSave: boolean;
   clipboardText: string;
+  openedExternalUrls: string[];
+  secrets: MockSecretStorage;
+  inputBoxValue: string | undefined;
+  inputBoxResponder:
+    | ((options?: unknown) => string | undefined | Promise<string | undefined>)
+    | undefined;
+  inputBoxCalls: unknown[];
+  infoMessageSelection: string | undefined;
+  infoMessageResponder:
+    | ((message: string, items: string[]) => string | undefined | Promise<string | undefined>)
+    | undefined;
+  infoMessageCalls: Array<{ message: string; items: string[] }>;
+  quickPickSelection: unknown;
+  quickPickCalls: Array<{ items: readonly unknown[]; options?: unknown }>;
   saveDialogTarget: MockUri | undefined;
   saveDialogCalls: unknown[];
   writtenFiles: Array<{ uri: MockUri; content: string }>;
@@ -329,6 +393,16 @@ const state: MockVscodeState = {
   activeTextEditor: undefined,
   scanOnSave: true,
   clipboardText: '',
+  openedExternalUrls: [],
+  secrets: createMockSecretStorage(),
+  inputBoxValue: undefined,
+  inputBoxResponder: undefined,
+  inputBoxCalls: [],
+  infoMessageSelection: undefined,
+  infoMessageResponder: undefined,
+  infoMessageCalls: [],
+  quickPickSelection: undefined,
+  quickPickCalls: [],
   saveDialogTarget: undefined,
   saveDialogCalls: [],
   writtenFiles: [],
@@ -354,6 +428,16 @@ export function resetMockVscode(): MockVscodeState {
   state.activeTextEditor = undefined;
   state.scanOnSave = true;
   state.clipboardText = '';
+  state.openedExternalUrls.length = 0;
+  state.secrets = createMockSecretStorage();
+  state.inputBoxValue = undefined;
+  state.inputBoxResponder = undefined;
+  state.inputBoxCalls.length = 0;
+  state.infoMessageSelection = undefined;
+  state.infoMessageResponder = undefined;
+  state.infoMessageCalls.length = 0;
+  state.quickPickSelection = undefined;
+  state.quickPickCalls.length = 0;
   state.saveDialogTarget = undefined;
   state.saveDialogCalls.length = 0;
   state.writtenFiles.length = 0;
@@ -586,13 +670,42 @@ const mockVscodeModule = {
       state.statusBarItems.push(item);
       return item;
     },
-    showInformationMessage(message: string): Promise<string | undefined> {
+    async showInformationMessage(
+      message: string,
+      ...items: unknown[]
+    ): Promise<string | undefined> {
       state.infoMessages.push(message);
-      return Promise.resolve(undefined);
+      const stringItems = items.filter((item): item is string => typeof item === 'string');
+      state.infoMessageCalls.push({ message, items: stringItems });
+      if (state.infoMessageResponder) {
+        return await state.infoMessageResponder(message, stringItems);
+      }
+      if (
+        state.infoMessageSelection !== undefined &&
+        stringItems.includes(state.infoMessageSelection)
+      ) {
+        return state.infoMessageSelection;
+      }
+      return undefined;
     },
     showErrorMessage(message: string): Promise<string | undefined> {
       state.errorMessages.push(message);
       return Promise.resolve(undefined);
+    },
+    async showInputBox(options?: unknown): Promise<string | undefined> {
+      state.inputBoxCalls.push(options);
+      if (state.inputBoxResponder) {
+        return await state.inputBoxResponder(options);
+      }
+      return state.inputBoxValue;
+    },
+    async showQuickPick<T>(
+      items: readonly T[] | PromiseLike<readonly T[]>,
+      options?: unknown
+    ): Promise<T | undefined> {
+      const resolved = await items;
+      state.quickPickCalls.push({ items: resolved, options });
+      return state.quickPickSelection as T | undefined;
     },
     showSaveDialog(options?: unknown): Promise<MockUri | undefined> {
       state.saveDialogCalls.push(options);
@@ -703,6 +816,10 @@ const mockVscodeModule = {
       async writeText(value: string): Promise<void> {
         state.clipboardText = value;
       },
+    },
+    async openExternal(target: MockUri): Promise<boolean> {
+      state.openedExternalUrls.push(target.toString());
+      return true;
     },
   },
 };

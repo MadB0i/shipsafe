@@ -1,0 +1,15 @@
+src/**
+test/**
+out/**
+demo-app/**
+scripts/**
+.vscode/**
+tsconfig*.json
+esbuild.mjs
+*.vsix
+.git/**
+.gitignore
+node_modules/**
+package-lock.json
+SHIPSAFE-REPORT.md
+**/*.map

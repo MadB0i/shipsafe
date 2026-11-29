@@ -5,16 +5,23 @@ import { DiagnosticsManager, SHIPSAFE_DIAGNOSTIC_SOURCE } from './diagnostics';
 /** Command ID executed by the ShipSafe Quick Fix code action. */
 export const COPY_FIX_PROMPT_COMMAND = 'shipsafe.copyFixPrompt';
 
+/** Command ID executed when a Free-tier user selects a Quick Fix on a Pro rule. */
+export const UNLOCK_PRO_COMMAND = 'shipsafe.upgradeToPro';
+
 const QUICK_FIX_TITLE = 'ShipSafe: Copy AI Fix Prompt';
+const UNLOCK_PRO_TITLE = 'ShipSafe: Unlock Pro to Copy AI Fix Prompt';
 
 /**
  * Provides 1-click "ShipSafe: Copy AI Fix Prompt" Quick Fix code actions
- * on any diagnostic emitted by ShipSafe.
+ * on any diagnostic emitted by ShipSafe, or an Unlock Pro prompt on gated Pro rules.
  */
 export class ShipSafeCodeActionProvider implements vscode.CodeActionProvider {
   static readonly providedCodeActionKinds = [vscode.CodeActionKind.QuickFix];
 
-  constructor(private readonly diagnostics: DiagnosticsManager) {}
+  constructor(
+    private readonly diagnostics: DiagnosticsManager,
+    private readonly isPro: () => boolean = () => true
+  ) {}
 
   provideCodeActions(
     document: vscode.TextDocument,
@@ -59,17 +66,18 @@ export class ShipSafeCodeActionProvider implements vscode.CodeActionProvider {
 
     const items = Array.from(groupedByFinding.values());
     const hasMultiple = items.length > 1;
+    const proUnlocked = this.isPro();
 
     return items.map(({ finding, diagnostics }, index) => {
-      const title = hasMultiple
-        ? `${QUICK_FIX_TITLE} (${finding.ruleId})`
-        : QUICK_FIX_TITLE;
+      const isLockedPro = finding.tier === 'pro' && !proUnlocked;
+      const baseTitle = isLockedPro ? UNLOCK_PRO_TITLE : QUICK_FIX_TITLE;
+      const title = hasMultiple ? `${baseTitle} (${finding.ruleId})` : baseTitle;
       const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
       action.diagnostics = diagnostics;
       action.isPreferred = index === 0;
       action.command = {
-        command: COPY_FIX_PROMPT_COMMAND,
-        title: QUICK_FIX_TITLE,
+        command: isLockedPro ? UNLOCK_PRO_COMMAND : COPY_FIX_PROMPT_COMMAND,
+        title: baseTitle,
         arguments: [finding],
       };
       return action;

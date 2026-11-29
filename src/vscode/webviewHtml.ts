@@ -273,6 +273,33 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       border-radius: var(--radius-pill);
     }
 
+    .header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .btn-license {
+      min-height: 26px;
+      padding: 4px 8px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .btn-license.is-pro {
+      background: color-mix(in srgb, var(--accent-safe) 14%, transparent);
+      border-color: color-mix(in srgb, var(--accent-safe) 42%, transparent);
+      color: #6ee7b7;
+    }
+
+    body.vscode-light .btn-license.is-pro {
+      color: #047857;
+    }
+
     .rescan-icon {
       flex-shrink: 0;
     }
@@ -515,8 +542,9 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     /* Primary Action Row */
     .quick-actions {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
     }
 
@@ -551,10 +579,42 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       transform: translateY(1px);
     }
 
-    .btn-export {
+    .btn-export,
+    .btn-precommit {
       min-height: 32px;
       padding: 6px 10px;
       border-radius: var(--radius-card);
+    }
+
+    .pro-inline-lock {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-left: 5px;
+      padding: 1px 5px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #b45309;
+      background: color-mix(in srgb, var(--accent-high) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent-high) 45%, transparent);
+      flex-shrink: 0;
+    }
+
+    .btn-ghost .pro-inline-lock {
+      color: var(--accent-high);
+      background: color-mix(in srgb, var(--accent-high) 12%, transparent);
+      border-color: color-mix(in srgb, var(--accent-high) 38%, transparent);
+    }
+
+    body.vscode-light .btn-cta-mono .pro-inline-lock {
+      color: #fcd34d;
+    }
+
+    body.vscode-light .btn-ghost .pro-inline-lock {
+      color: #b45309;
     }
 
     .btn-cta-mono.is-copied,
@@ -918,6 +978,57 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       font-size: 10px;
     }
 
+    .finding-card.is-locked {
+      cursor: pointer;
+    }
+
+    .card-meta-locked {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .locked-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--accent-high) 8%, var(--bg-code));
+      border: 1px dashed color-mix(in srgb, var(--accent-high) 34%, transparent);
+      min-width: 0;
+    }
+
+    .locked-copy {
+      font-size: var(--text-xs);
+      color: var(--ink-muted);
+      line-height: 1.35;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .btn-unlock-pro {
+      min-height: 22px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 10px;
+      color: var(--accent-high);
+      background: color-mix(in srgb, var(--accent-high) 14%, transparent);
+      border-color: color-mix(in srgb, var(--accent-high) 42%, transparent);
+    }
+
+    .btn-unlock-pro:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--accent-high) 22%, transparent);
+      border-color: color-mix(in srgb, var(--accent-high) 60%, transparent);
+    }
+
+    body.vscode-light .btn-unlock-pro {
+      color: #b45309;
+    }
+
     /* Row 3: Zero-Gap File Path + Single-Line Code Strip */
     .finding-loc-row {
       display: flex;
@@ -1209,18 +1320,21 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
         <span class="local-tag">LOCAL</span>
         <span class="workspace-pill" id="workspace-pill">100% Local</span>
       </div>
-      <button type="button" class="btn-ghost btn-rescan" id="scan-btn" aria-busy="false">
-        <svg class="rescan-icon" id="scan-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
-          <path
-            d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.75h-2.75"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        <span id="scan-btn-label">Rescan</span>
-      </button>
+      <div class="header-actions">
+        <button type="button" class="btn-ghost btn-license" id="license-btn" data-action="activate-license" title="Activate ShipSafe Pro License Key">Activate Key</button>
+        <button type="button" class="btn-ghost btn-rescan" id="scan-btn" aria-busy="false">
+          <svg class="rescan-icon" id="scan-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+            <path
+              d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.75h-2.75"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span id="scan-btn-label">Rescan</span>
+        </button>
+      </div>
     </header>
 
     <section class="hero-card tone-neutral" id="hero-card" aria-label="Launch Readiness Score">
@@ -1269,6 +1383,7 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
     <div class="quick-actions" id="quick-actions" hidden>
       <button type="button" class="btn-cta-mono" id="copy-all-btn">✦ Copy All AI Fixes</button>
       <button type="button" class="btn-ghost btn-export" id="export-report-btn">Export .md</button>
+      <button type="button" class="btn-ghost btn-precommit" id="precommit-btn">Git Guard</button>
     </div>
 
     <section class="error-banner" id="error-banner" role="alert" hidden>
@@ -1411,6 +1526,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       var segSafeEl = byId('seg-safe');
       var segIdleEl = byId('seg-idle');
       var heroMetaEl = byId('hero-meta');
+      var licenseBtnEl = byId('license-btn');
       var scanBtnEl = byId('scan-btn');
       var scanIconEl = byId('scan-icon');
       var scanBtnLabelEl = byId('scan-btn-label');
@@ -1423,6 +1539,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       var quickActionsEl = byId('quick-actions');
       var copyAllBtnEl = byId('copy-all-btn');
       var exportReportBtnEl = byId('export-report-btn');
+      var precommitBtnEl = byId('precommit-btn');
       var findingsSectionEl = byId('findings-section');
       var findingsListEl = byId('findings-list');
       var filterEmptyStateEl = byId('filter-empty-state');
@@ -1448,6 +1565,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       function createDefaultState() {
         return {
           status: 'idle',
+          plan: 'free',
+          licenseKeyMasked: undefined,
           filesScanned: 0,
           durationMs: 0,
           score: {
@@ -1809,10 +1928,64 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         }
       }
 
+      function renderQuickActionButton(btn, labelText, showProBadge, useLockIcon) {
+        if (!btn) {
+          return;
+        }
+        btn.replaceChildren();
+        appendText(btn, labelText);
+        if (showProBadge) {
+          var badge = document.createElement('span');
+          badge.className = 'pro-inline-lock';
+          badge.textContent = useLockIcon ? '\ud83d\udd12 PRO' : 'PRO';
+          btn.appendChild(badge);
+        }
+      }
+
+      function renderHeaderPlan(state) {
+        if (!licenseBtnEl) {
+          return;
+        }
+        var isPro = state.plan === 'pro';
+        licenseBtnEl.classList.toggle('is-pro', isPro);
+        if (isPro) {
+          licenseBtnEl.textContent = 'PRO';
+          licenseBtnEl.setAttribute('data-action', 'manage-license');
+          licenseBtnEl.title = state.licenseKeyMasked
+            ? 'ShipSafe Pro (' + state.licenseKeyMasked + ') \u2014 Click to manage'
+            : 'ShipSafe Pro Active \u2014 Click to manage';
+        } else {
+          licenseBtnEl.textContent = 'Activate Key';
+          licenseBtnEl.setAttribute('data-action', 'activate-license');
+          licenseBtnEl.title = 'Activate ShipSafe Pro License Key';
+        }
+      }
+
       function renderControls(state) {
         var hasFindings = state.findings.length > 0;
+        var isReady = state.status === 'ready';
+        var isPro = state.plan === 'pro';
+
         if (quickActionsEl) {
-          quickActionsEl.hidden = !hasFindings;
+          quickActionsEl.hidden = !(hasFindings || isReady);
+        }
+        if (copyAllBtnEl) {
+          copyAllBtnEl.hidden = !hasFindings;
+          if (copyAllUntil > Date.now() && isPro) {
+            copyAllBtnEl.textContent = '\u2713 Copied Prompt';
+            copyAllBtnEl.classList.add('is-copied');
+          } else {
+            copyAllBtnEl.classList.remove('is-copied');
+            renderQuickActionButton(copyAllBtnEl, '\u2726 Copy All AI Fixes', !isPro, true);
+          }
+        }
+        if (exportReportBtnEl) {
+          exportReportBtnEl.hidden = !hasFindings;
+          renderQuickActionButton(exportReportBtnEl, 'Export .md', !isPro, true);
+        }
+        if (precommitBtnEl) {
+          precommitBtnEl.hidden = !(hasFindings || isReady);
+          renderQuickActionButton(precommitBtnEl, 'Git Guard', !isPro, false);
         }
         if (controlsSectionEl) {
           controlsSectionEl.hidden = !hasFindings;
@@ -1869,6 +2042,78 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       function createFindingCard(item) {
         var sev = item.severity === 'critical' || item.severity === 'high' ? item.severity : 'medium';
         var findingId = typeof item.id === 'string' ? item.id : String(item.id || '');
+        var isLocked = item.locked === true;
+
+        if (isLocked) {
+          var lockedCard = document.createElement('article');
+          lockedCard.className = 'finding-card sev-' + sev + ' is-locked';
+          lockedCard.setAttribute('data-finding-id', findingId);
+          lockedCard.setAttribute('data-action', 'upgrade-pro');
+
+          var lockedMetaRow = document.createElement('div');
+          lockedMetaRow.className = 'card-meta-locked';
+
+          var lockedMetaLeft = document.createElement('span');
+          lockedMetaLeft.className = 'finding-meta-left';
+
+          var lockedSevTag = document.createElement('span');
+          lockedSevTag.className = 'severity-tag sev-' + sev;
+
+          var lockedSevDot = document.createElement('span');
+          lockedSevDot.className = 'sev-dot';
+          lockedSevDot.setAttribute('aria-hidden', 'true');
+
+          var lockedSevText = document.createElement('span');
+          lockedSevText.textContent = shortSeverityLabel(sev);
+
+          lockedSevTag.appendChild(lockedSevDot);
+          lockedSevTag.appendChild(lockedSevText);
+
+          var lockedRuleIdEl = document.createElement('span');
+          lockedRuleIdEl.className = 'rule-id';
+          lockedRuleIdEl.textContent = item.ruleId || 'RULE';
+
+          var lockedProBadge = document.createElement('span');
+          lockedProBadge.className = 'tier-pro';
+          lockedProBadge.textContent = 'PRO';
+
+          lockedMetaLeft.appendChild(lockedSevTag);
+          lockedMetaLeft.appendChild(lockedRuleIdEl);
+          lockedMetaLeft.appendChild(lockedProBadge);
+          lockedMetaRow.appendChild(lockedMetaLeft);
+          lockedCard.appendChild(lockedMetaRow);
+
+          var lockedTitleRow = document.createElement('div');
+          lockedTitleRow.className = 'finding-title-row';
+
+          var lockedTitleEl = document.createElement('h3');
+          lockedTitleEl.className = 'finding-title';
+          lockedTitleEl.textContent = item.title || 'Pro security finding';
+
+          lockedTitleRow.appendChild(lockedTitleEl);
+          lockedCard.appendChild(lockedTitleRow);
+
+          var lockedBar = document.createElement('div');
+          lockedBar.className = 'locked-bar';
+
+          var lockedCopy = document.createElement('span');
+          lockedCopy.className = 'locked-copy';
+          lockedCopy.textContent = '\ud83d\udd12 Pro rule \u2014 Unlock to inspect location & copy AI fix prompt';
+
+          var unlockBtn = document.createElement('button');
+          unlockBtn.type = 'button';
+          unlockBtn.className = 'btn-ghost btn-unlock-pro';
+          unlockBtn.setAttribute('data-action', 'upgrade-pro');
+          unlockBtn.setAttribute('data-finding-id', findingId);
+          unlockBtn.textContent = 'Unlock Pro';
+
+          lockedBar.appendChild(lockedCopy);
+          lockedBar.appendChild(unlockBtn);
+          lockedCard.appendChild(lockedBar);
+
+          return lockedCard;
+        }
+
         var isExpanded = expandedFindingIds.has(findingId);
 
         var card = document.createElement('article');
@@ -2056,7 +2301,9 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
 
         for (var i = 0; i < filtered.length; i++) {
           var item = filtered[i];
-          var groupKey = item.relativePath || item.filePath || 'unknown';
+          var groupKey = item.locked === true
+            ? 'Pro Rules (Locked)'
+            : (item.relativePath || item.filePath || 'unknown');
           if (!groupsByKey.has(groupKey)) {
             groupsByKey.set(groupKey, []);
             groupOrder.push(groupKey);
@@ -2202,6 +2449,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       }
 
       function renderAll() {
+        renderHeaderPlan(currentState);
         renderHero(currentState);
         renderControls(currentState);
         renderBody(currentState);
@@ -2252,8 +2500,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           copyAllTimer = null;
           copyAllUntil = 0;
           if (copyAllBtnEl) {
-            copyAllBtnEl.textContent = '\u2726 Copy All AI Fixes';
             copyAllBtnEl.classList.remove('is-copied');
+            renderQuickActionButton(copyAllBtnEl, '\u2726 Copy All AI Fixes', currentState.plan !== 'pro', true);
           }
         }, COPIED_RESET_MS);
 
@@ -2274,6 +2522,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
             payload.status === 'error'
               ? payload.status
               : 'idle',
+          plan: payload.plan === 'pro' ? 'pro' : 'free',
+          licenseKeyMasked: typeof payload.licenseKeyMasked === 'string' ? payload.licenseKeyMasked : undefined,
           errorMessage: typeof payload.errorMessage === 'string' ? payload.errorMessage : undefined,
           workspaceName: typeof payload.workspaceName === 'string' ? payload.workspaceName : undefined,
           filesScanned: typeof payload.filesScanned === 'number' ? payload.filesScanned : 0,
@@ -2365,6 +2615,16 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         return el ? el.closest(selector) : null;
       }
 
+      if (licenseBtnEl) {
+        licenseBtnEl.addEventListener('click', function () {
+          if (vscode) {
+            vscode.postMessage({
+              type: currentState.plan === 'pro' ? 'deactivateLicense' : 'activateLicense',
+            });
+          }
+        });
+      }
+
       if (scanBtnEl) {
         scanBtnEl.addEventListener('click', function () {
           if (scanBtnEl.disabled) {
@@ -2414,7 +2674,6 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           if (vscode) {
             vscode.postMessage({ type: 'copyAllFixPrompts' });
           }
-          markAllCopied();
         });
       }
 
@@ -2427,10 +2686,22 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         });
       }
 
+      if (precommitBtnEl) {
+        precommitBtnEl.addEventListener('click', function () {
+          if (vscode) {
+            vscode.postMessage({ type: 'installPreCommitHook' });
+          }
+        });
+      }
+
       if (findingsListEl) {
         findingsListEl.addEventListener('click', function (event) {
           var button = closestButton(event.target, 'button[data-action]');
           if (!button) {
+            var lockedCard = closestButton(event.target, '.finding-card.is-locked');
+            if (lockedCard && vscode) {
+              vscode.postMessage({ type: 'upgradeToPro' });
+            }
             return;
           }
           var action = button.getAttribute('data-action');
@@ -2439,6 +2710,16 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
             var groupKey = button.getAttribute('data-group-key');
             if (groupKey) {
               toggleGroupExpanded(groupKey, button);
+            }
+            return;
+          }
+
+          if (action === 'upgrade-pro') {
+            if (event && typeof event.stopPropagation === 'function') {
+              event.stopPropagation();
+            }
+            if (vscode) {
+              vscode.postMessage({ type: 'upgradeToPro' });
             }
             return;
           }
@@ -2458,7 +2739,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           }
 
           var item = findingsById.get(findingId);
-          if (!item) {
+          if (!item || item.locked === true) {
             return;
           }
 
@@ -2505,11 +2786,6 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
             findingsById.set(itemKey, itemEntry);
           }
           renderAll();
-
-          if (copyAllUntil > Date.now() && copyAllBtnEl) {
-            copyAllBtnEl.textContent = '\u2713 Copied Prompt';
-            copyAllBtnEl.classList.add('is-copied');
-          }
 
           if (currentState.status === 'ready' && prevStatus !== 'ready') {
             var count = currentState.findings.length;

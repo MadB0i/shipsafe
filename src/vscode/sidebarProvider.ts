@@ -1,5 +1,7 @@
+import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { LicenseEntitlement, PlanTier } from '../licensing/licenseService';
 import { redactSecrets } from '../prompts/fixPromptBuilder';
 import type { Finding, ScanResult, ScoreBreakdown } from '../types';
 import type {
@@ -30,6 +32,10 @@ export interface ShipSafeSidebarHandlers {
   readonly onCopyFixPrompt: (findingId: string) => Promise<void> | void;
   readonly onCopyAllFixPrompts: () => Promise<void> | void;
   readonly onExportReport: () => Promise<void> | void;
+  readonly onActivateLicense?: () => Promise<void> | void;
+  readonly onDeactivateLicense?: () => Promise<void> | void;
+  readonly onUpgradeToPro?: () => Promise<void> | void;
+  readonly onInstallPreCommitHook?: () => Promise<void> | void;
   readonly onHandlerError?: (action: string, error: unknown) => void;
 }
 
@@ -59,9 +65,14 @@ const INITIAL_SCORE: ScoreBreakdown = {
   penaltyPoints: 0,
 };
 
-function createInitialState(): SidebarDashboardState {
+function createInitialState(
+  plan: PlanTier = 'free',
+  licenseKeyMasked?: string
+): SidebarDashboardState {
   return {
     status: 'idle',
+    plan,
+    ...(licenseKeyMasked ? { licenseKeyMasked } : {}),
     filesScanned: 0,
     durationMs: 0,
     score: { ...INITIAL_SCORE },
@@ -91,6 +102,10 @@ export function isWebviewMessage(value: unknown): value is WebviewToSidebarMessa
     case 'scanWorkspace':
     case 'copyAllFixPrompts':
     case 'exportReport':
+    case 'activateLicense':
+    case 'deactivateLicense':
+    case 'upgradeToPro':
+    case 'installPreCommitHook':
       return true;
     case 'copyFixPrompt':
       return isNonEmptyString(candidate.findingId);
@@ -111,8 +126,29 @@ export function isWebviewMessage(value: unknown): value is WebviewToSidebarMessa
 /**
  * Convert a full scanner {@link Finding} into a lightweight, secret-redacted
  * {@link SidebarFindingItem} suitable for Webview rendering.
+ * On the Free plan, Pro findings are stripped to non-sensitive metadata (`locked: true`).
  */
-export function toSidebarFindingItem(finding: Finding): SidebarFindingItem {
+export function toSidebarFindingItem(
+  finding: Finding,
+  plan: PlanTier = 'pro'
+): SidebarFindingItem {
+  if (plan === 'free' && finding.tier === 'pro') {
+    const opaqueHash = crypto
+      .createHash('sha256')
+      .update(finding.id)
+      .digest('hex')
+      .slice(0, 12);
+    return {
+      id: `locked:${finding.ruleId}:${opaqueHash}`,
+      ruleId: finding.ruleId,
+      title: finding.title,
+      severity: finding.severity,
+      category: finding.category,
+      tier: 'pro',
+      locked: true,
+    };
+  }
+
   return {
     id: finding.id,
     ruleId: finding.ruleId,
@@ -120,6 +156,7 @@ export function toSidebarFindingItem(finding: Finding): SidebarFindingItem {
     severity: finding.severity,
     category: finding.category,
     tier: finding.tier,
+    locked: false,
     filePath: finding.filePath,
     relativePath: finding.relativePath,
     line: finding.line,
@@ -142,6 +179,9 @@ export class ShipSafeSidebarProvider
 
   private view: vscode.WebviewView | undefined;
   private viewDisposables: vscode.Disposable[] = [];
+  private plan: PlanTier = 'free';
+  private licenseKeyMasked: string | undefined;
+  private cachedFindings: readonly Finding[] = [];
   private latestState: SidebarDashboardState = createInitialState();
   private disposed = false;
 
@@ -212,11 +252,33 @@ export class ShipSafeSidebarProvider
   }
 
   /**
+   * Update the active license entitlement, re-map cached findings for the active
+   * tier, and synchronize the updated state to the Webview immediately.
+   */
+  setEntitlement(entitlement: LicenseEntitlement): void {
+    this.plan = entitlement.plan;
+    this.licenseKeyMasked = entitlement.licenseKeyMasked;
+
+    const remappedFindings =
+      this.cachedFindings.length > 0
+        ? this.cachedFindings.map((finding) => toSidebarFindingItem(finding, this.plan))
+        : this.latestState.findings;
+
+    this.setState({
+      ...this.latestState,
+      plan: this.plan,
+      licenseKeyMasked: this.licenseKeyMasked,
+      findings: remappedFindings,
+    });
+  }
+
+  /**
    * Reset the sidebar to its idle state while optionally retaining the workspace name.
    */
   setIdle(workspaceName?: string): void {
+    this.cachedFindings = [];
     this.setState({
-      ...createInitialState(),
+      ...createInitialState(this.plan, this.licenseKeyMasked),
       workspaceName: workspaceName ?? this.latestState.workspaceName,
     });
   }
@@ -266,9 +328,12 @@ export class ShipSafeSidebarProvider
 
     const findingsSource = options.findings ?? result.findings;
     const score = options.score ?? result.score;
+    this.cachedFindings = [...findingsSource];
 
     this.setState({
       status: 'ready',
+      plan: this.plan,
+      ...(this.licenseKeyMasked ? { licenseKeyMasked: this.licenseKeyMasked } : {}),
       errorMessage: undefined,
       workspaceName:
         options.workspaceName ??
@@ -278,7 +343,7 @@ export class ShipSafeSidebarProvider
       durationMs: options.durationMs ?? result.durationMs,
       scannedAt: options.scannedAt ?? result.scannedAt,
       score: { ...score },
-      findings: findingsSource.map(toSidebarFindingItem),
+      findings: findingsSource.map((finding) => toSidebarFindingItem(finding, this.plan)),
     });
   }
 
@@ -355,6 +420,28 @@ export class ShipSafeSidebarProvider
         break;
       case 'exportReport':
         this.invokeHandler('exportReport', () => this.handlers.onExportReport());
+        break;
+      case 'activateLicense':
+        if (this.handlers.onActivateLicense) {
+          this.invokeHandler('activateLicense', () => this.handlers.onActivateLicense!());
+        }
+        break;
+      case 'deactivateLicense':
+        if (this.handlers.onDeactivateLicense) {
+          this.invokeHandler('deactivateLicense', () => this.handlers.onDeactivateLicense!());
+        }
+        break;
+      case 'upgradeToPro':
+        if (this.handlers.onUpgradeToPro) {
+          this.invokeHandler('upgradeToPro', () => this.handlers.onUpgradeToPro!());
+        }
+        break;
+      case 'installPreCommitHook':
+        if (this.handlers.onInstallPreCommitHook) {
+          this.invokeHandler('installPreCommitHook', () =>
+            this.handlers.onInstallPreCommitHook!()
+          );
+        }
         break;
     }
   }

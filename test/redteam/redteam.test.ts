@@ -127,7 +127,7 @@ describe('Red-Team QA: Multi-root workspace deduplication & VS Code diagnostics'
 });
 
 describe('Red-Team QA: Zero network calls & offline guarantee', () => {
-  it('contains zero network module imports or outbound HTTP/WebSocket calls in src/', async () => {
+  it('contains zero network module imports or outbound HTTP/WebSocket calls anywhere in src/ except licensing client', async () => {
     const srcDir = path.join(REPO_ROOT, 'src');
     const tsFiles = await collectTsFiles(srcDir);
     assert.ok(tsFiles.length >= 10);
@@ -135,14 +135,31 @@ describe('Red-Team QA: Zero network calls & offline guarantee', () => {
     const forbiddenImportRe =
       /(?:from|require\s*\()\s*['"](?:node:)?(?:http|https|http2|net|tls|dns|dgram|axios|node-fetch|undici|got|ws)['"]/i;
     const forbiddenGlobalRe = /\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/;
+    const allowedLicenseClient = path.normalize(path.join(srcDir, 'licensing', 'licenseService.ts'));
+
+    // Explicitly verify scanner/ and rules/ exist and are 100% isolated from network APIs
+    const scannerFiles = await collectTsFiles(path.join(srcDir, 'scanner'));
+    const rulesFiles = await collectTsFiles(path.join(srcDir, 'rules'));
+    assert.ok(scannerFiles.length >= 2);
+    assert.ok(rulesFiles.length >= 3);
 
     for (const file of tsFiles) {
+      const normalized = path.normalize(file);
       const content = await fs.readFile(file, 'utf8');
       assert.equal(
         forbiddenImportRe.test(content),
         false,
         `Unexpected network module import in ${path.relative(REPO_ROOT, file)}`
       );
+
+      if (normalized === allowedLicenseClient) {
+        // License client may use globalThis.fetch strictly for explicit Lemon Squeezy activation/validation,
+        // never XMLHttpRequest or WebSocket, and must never import scanner/rules.
+        assert.equal(/\b(?:XMLHttpRequest|WebSocket)\s*\(/.test(content), false);
+        assert.equal(/['"]\.\.\/(?:scanner|rules|prompts|reports|git)/.test(content), false);
+        continue;
+      }
+
       assert.equal(
         forbiddenGlobalRe.test(content),
         false,

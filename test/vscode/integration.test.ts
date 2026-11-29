@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type * as vscode from 'vscode';
+import { LICENSE_SECRET_STORAGE_KEY } from '../../src/licensing/config';
 import type { Finding, ScanResult } from '../../src/types';
 import {
   getMockVscodeState,
@@ -301,6 +302,86 @@ describe('ShipSafeCodeActionProvider', () => {
 
     manager.dispose();
   });
+
+  it('gates Pro diagnostic Quick Fixes behind Unlock Pro when !isPro() while keeping Free diagnostics unlocked', () => {
+    const manager = new DiagnosticsManager();
+    let proUnlocked = false;
+    const provider = new ShipSafeCodeActionProvider(manager, () => proUnlocked);
+
+    const fileA = path.resolve('repo/src/cors.ts');
+    const uriA = MockUri.file(fileA);
+    const freeFinding = makeFinding({
+      id: 'SS-SEC-001:src/cors.ts:1:1',
+      ruleId: 'SS-SEC-001',
+      tier: 'free',
+      filePath: fileA,
+      relativePath: 'src/cors.ts',
+      line: 1,
+    });
+    const proFinding = makeFinding({
+      id: 'SS-CFG-005:src/cors.ts:2:1',
+      ruleId: 'SS-CFG-005',
+      title: 'CORS Wildcard with Credentials',
+      severity: 'high',
+      category: 'misconfig',
+      tier: 'pro',
+      filePath: fileA,
+      relativePath: 'src/cors.ts',
+      line: 2,
+      endLine: 2,
+      endColumn: 30,
+    });
+
+    manager.applyWorkspaceScan(makeScanResult([freeFinding, proFinding]));
+    const collection = getMockVscodeState().diagnosticCollections[0];
+    const diags = collection.get(uriA);
+    assert.equal(diags?.length, 2);
+
+    const freeActions = provider.provideCodeActions(
+      { uri: uriA } as unknown as vscode.TextDocument,
+      diags![0].range as unknown as vscode.Range,
+      {
+        triggerKind: 1,
+        diagnostics: [diags![0]] as unknown as vscode.Diagnostic[],
+        only: MockCodeActionKind.QuickFix as unknown as vscode.CodeActionKind,
+      },
+      {} as vscode.CancellationToken
+    );
+    assert.equal(freeActions.length, 1);
+    assert.equal(freeActions[0].title, 'ShipSafe: Copy AI Fix Prompt');
+    assert.equal(freeActions[0].command?.command, 'shipsafe.copyFixPrompt');
+
+    const lockedProActions = provider.provideCodeActions(
+      { uri: uriA } as unknown as vscode.TextDocument,
+      diags![1].range as unknown as vscode.Range,
+      {
+        triggerKind: 1,
+        diagnostics: [diags![1]] as unknown as vscode.Diagnostic[],
+        only: MockCodeActionKind.QuickFix as unknown as vscode.CodeActionKind,
+      },
+      {} as vscode.CancellationToken
+    );
+    assert.equal(lockedProActions.length, 1);
+    assert.equal(lockedProActions[0].title, 'ShipSafe: Unlock Pro to Copy AI Fix Prompt');
+    assert.equal(lockedProActions[0].command?.command, 'shipsafe.upgradeToPro');
+
+    proUnlocked = true;
+    const unlockedProActions = provider.provideCodeActions(
+      { uri: uriA } as unknown as vscode.TextDocument,
+      diags![1].range as unknown as vscode.Range,
+      {
+        triggerKind: 1,
+        diagnostics: [diags![1]] as unknown as vscode.Diagnostic[],
+        only: MockCodeActionKind.QuickFix as unknown as vscode.CodeActionKind,
+      },
+      {} as vscode.CancellationToken
+    );
+    assert.equal(unlockedProActions.length, 1);
+    assert.equal(unlockedProActions[0].title, 'ShipSafe: Copy AI Fix Prompt');
+    assert.equal(unlockedProActions[0].command?.command, 'shipsafe.copyFixPrompt');
+
+    manager.dispose();
+  });
 });
 
 describe('ShipSafeStatusBar', () => {
@@ -495,8 +576,19 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     ];
     const reportUri = MockUri.file(path.join(tempRoot, 'SHIPSAFE-REPORT.md'));
     state.saveDialogTarget = reportUri;
+    await state.secrets.store(
+      LICENSE_SECRET_STORAGE_KEY,
+      JSON.stringify({
+        plan: 'pro',
+        licenseKeyMasked: 'PRO1-...-RPT1',
+        activatedAt: '2026-11-29T00:00:00.000Z',
+      })
+    );
 
-    activate({ subscriptions: [] } as unknown as vscode.ExtensionContext);
+    activate({
+      subscriptions: [],
+      secrets: state.secrets,
+    } as unknown as vscode.ExtensionContext);
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     // 1. Copy All AI Fix Prompts
@@ -552,5 +644,74 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     assert.equal(state.writtenFiles.length, 2);
     assert.match(state.writtenFiles[1].content, /All clear — 0 security issues detected\./);
     assert.match(state.writtenFiles[1].content, /READY TO SHIP/);
+  });
+
+  it('registers all 10 commands and installs pre-commit hook only when Pro is active', async () => {
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-ext-hook-'));
+    await fs.mkdir(path.join(tempRoot, '.git'), { recursive: true });
+
+    const state = getMockVscodeState();
+    state.workspaceFolders = [
+      {
+        uri: MockUri.file(tempRoot),
+        name: 'shipsafe-hook-test',
+        index: 0,
+      },
+    ];
+
+    activate({
+      subscriptions: [],
+      secrets: state.secrets,
+    } as unknown as vscode.ExtensionContext);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+
+    for (const cmd of [
+      'shipsafe.scanWorkspace',
+      'shipsafe.scanCurrentFile',
+      'shipsafe.copyFixPrompt',
+      'shipsafe.openDashboard',
+      'shipsafe.copyAllFixPrompts',
+      'shipsafe.exportReport',
+      'shipsafe.activateLicense',
+      'shipsafe.deactivateLicense',
+      'shipsafe.upgradeToPro',
+      'shipsafe.installPreCommitHook',
+    ]) {
+      assert.equal(state.commands.has(cmd), true, `Missing registered command ${cmd}`);
+    }
+
+    const hookCmd = state.commands.get('shipsafe.installPreCommitHook')!;
+    const hookFile = path.join(tempRoot, '.git', 'hooks', 'pre-commit');
+
+    // Free plan: gated, hook not created
+    await hookCmd();
+    assert.equal(
+      await fs.access(hookFile).then(() => true).catch(() => false),
+      false
+    );
+
+    // Activate Pro -> installPreCommitHook creates .git/hooks/pre-commit
+    state.inputBoxValue = 'HOOK-1111-2222-PRO9';
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          activated: true,
+          license_key: { status: 'active' },
+        }),
+      }) as unknown as Response) as typeof globalThis.fetch;
+    try {
+      await state.commands.get('shipsafe.activateLicense')!();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    await hookCmd();
+    assert.equal(
+      await fs.access(hookFile).then(() => true).catch(() => false),
+      true
+    );
   });
 });

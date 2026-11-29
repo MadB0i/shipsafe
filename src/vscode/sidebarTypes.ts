@@ -1,3 +1,4 @@
+import type { PlanTier } from '../licensing/licenseService';
 import type { RuleCategory, RuleTier, ScoreBreakdown, Severity } from '../types';
 
 /** Semantic visual tone mapped from the Launch Readiness Score. */
@@ -20,20 +21,23 @@ export interface SidebarFindingItem {
   readonly severity: Severity;
   readonly category: RuleCategory;
   readonly tier: RuleTier;
-  readonly filePath: string;
-  readonly relativePath: string;
-  readonly line: number;
-  readonly column: number;
-  readonly endLine: number;
-  readonly endColumn: number;
-  readonly snippet: string;
-  readonly message: string;
-  readonly explanation: string;
+  readonly locked: boolean;
+  readonly filePath?: string;
+  readonly relativePath?: string;
+  readonly line?: number;
+  readonly column?: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+  readonly snippet?: string;
+  readonly message?: string;
+  readonly explanation?: string;
 }
 
 /** Complete sidebar dashboard view model sent from the extension host. */
 export interface SidebarDashboardState {
   readonly status: 'idle' | 'scanning' | 'ready' | 'error';
+  readonly plan: PlanTier;
+  readonly licenseKeyMasked?: string;
   readonly errorMessage?: string;
   readonly workspaceName?: string;
   readonly filesScanned: number;
@@ -63,4 +67,8 @@ export type WebviewToSidebarMessage =
     }
   | { readonly type: 'copyFixPrompt'; readonly findingId: string }
   | { readonly type: 'copyAllFixPrompts' }
-  | { readonly type: 'exportReport' };
+  | { readonly type: 'exportReport' }
+  | { readonly type: 'activateLicense' }
+  | { readonly type: 'deactivateLicense' }
+  | { readonly type: 'upgradeToPro' }
+  | { readonly type: 'installPreCommitHook' };

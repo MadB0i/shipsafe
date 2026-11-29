@@ -1,5 +1,8 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { installPreCommitHook } from './git/preCommitHook';
+import { CHECKOUT_URL, PRO_PRICE_LABEL } from './licensing/config';
+import { LicenseService } from './licensing/licenseService';
 import { buildMasterFixPrompt, redactSecrets } from './prompts/fixPromptBuilder';
 import { buildMarkdownReport } from './reports/markdownReport';
 import { ALL_RULES } from './rules';
@@ -14,6 +17,7 @@ import type { Finding, ScanResult, ScoreBreakdown } from './types';
 import {
   COPY_FIX_PROMPT_COMMAND,
   ShipSafeCodeActionProvider,
+  UNLOCK_PRO_COMMAND,
 } from './vscode/codeActions';
 import { DiagnosticsManager } from './vscode/diagnostics';
 import {
@@ -26,6 +30,9 @@ const SCAN_CURRENT_FILE_COMMAND = 'shipsafe.scanCurrentFile';
 const OPEN_DASHBOARD_COMMAND = 'shipsafe.openDashboard';
 const COPY_ALL_FIX_PROMPTS_COMMAND = 'shipsafe.copyAllFixPrompts';
 const EXPORT_REPORT_COMMAND = 'shipsafe.exportReport';
+const ACTIVATE_LICENSE_COMMAND = 'shipsafe.activateLicense';
+const DEACTIVATE_LICENSE_COMMAND = 'shipsafe.deactivateLicense';
+const INSTALL_PRE_COMMIT_HOOK_COMMAND = 'shipsafe.installPreCommitHook';
 const SAVE_DEBOUNCE_MS = 300;
 const MAX_OUTPUT_FINDINGS = 200;
 
@@ -169,6 +176,7 @@ function isFindingLike(value: unknown): value is Finding {
  */
 class ShipSafeExtensionController implements vscode.Disposable {
   private readonly outputChannel: vscode.OutputChannel;
+  private readonly licenseService: LicenseService;
   private readonly diagnostics: DiagnosticsManager;
   private readonly statusBar: ShipSafeStatusBar;
   private readonly sidebarProvider: ShipSafeSidebarProvider;
@@ -185,8 +193,9 @@ class ShipSafeExtensionController implements vscode.Disposable {
   private lastScanMetadata: TrackedScanMetadata | undefined;
   private disposed = false;
 
-  constructor(extensionUri: vscode.Uri) {
+  constructor(extensionUri: vscode.Uri, secrets?: vscode.SecretStorage) {
     this.outputChannel = vscode.window.createOutputChannel('ShipSafe');
+    this.licenseService = new LicenseService(secrets);
     this.diagnostics = new DiagnosticsManager();
     this.statusBar = new ShipSafeStatusBar();
     this.sidebarProvider = new ShipSafeSidebarProvider(extensionUri, {
@@ -195,19 +204,36 @@ class ShipSafeExtensionController implements vscode.Disposable {
       onCopyFixPrompt: (findingId) => this.copyFixPromptById(findingId),
       onCopyAllFixPrompts: () => this.copyAllFixPrompts(),
       onExportReport: () => this.exportReport(),
+      onActivateLicense: () => this.activateLicense(),
+      onDeactivateLicense: () => this.deactivateLicense(),
+      onUpgradeToPro: () => this.upgradeToPro(),
+      onInstallPreCommitHook: () => this.installPreCommitHookCommand(),
       onHandlerError: (action, err) =>
         this.logError(`Sidebar action "${action}" failed`, err),
     });
+
+    this.sidebarProvider.setEntitlement(this.licenseService.getEntitlement());
 
     const initialWorkspaceName = getWorkspaceDisplayName(getLocalWorkspaceFolders());
     if (initialWorkspaceName) {
       this.sidebarProvider.setIdle(initialWorkspaceName);
     }
 
-    const codeActionProvider = new ShipSafeCodeActionProvider(this.diagnostics);
+    const codeActionProvider = new ShipSafeCodeActionProvider(
+      this.diagnostics,
+      () => this.licenseService.isPro()
+    );
+
+    const entitlementSub = this.licenseService.onDidChangeEntitlement((entitlement) => {
+      if (!this.disposed) {
+        this.sidebarProvider.setEntitlement(entitlement);
+      }
+    });
 
     this.disposables.push(
       this.outputChannel,
+      this.licenseService,
+      entitlementSub,
       this.diagnostics,
       this.statusBar,
       this.sidebarProvider,
@@ -234,6 +260,18 @@ class ShipSafeExtensionController implements vscode.Disposable {
       vscode.commands.registerCommand(EXPORT_REPORT_COMMAND, () =>
         this.exportReport()
       ),
+      vscode.commands.registerCommand(ACTIVATE_LICENSE_COMMAND, () =>
+        this.activateLicense()
+      ),
+      vscode.commands.registerCommand(DEACTIVATE_LICENSE_COMMAND, () =>
+        this.deactivateLicense()
+      ),
+      vscode.commands.registerCommand(UNLOCK_PRO_COMMAND, () =>
+        this.upgradeToPro()
+      ),
+      vscode.commands.registerCommand(INSTALL_PRE_COMMIT_HOOK_COMMAND, () =>
+        this.installPreCommitHookCommand()
+      ),
       vscode.workspace.onDidSaveTextDocument((document) =>
         this.scheduleDebouncedSaveScan(document)
       ),
@@ -254,16 +292,35 @@ class ShipSafeExtensionController implements vscode.Disposable {
   }
 
   /**
-   * Kick off a non-blocking workspace scan when the extension activates.
+   * Load persisted license entitlement locally and kick off a non-blocking
+   * workspace scan when the extension activates.
    */
   triggerInitialScan(): void {
-    if (getLocalWorkspaceFolders().length === 0) {
+    void this.initializeAndScan().catch((err: unknown) => {
+      this.logError('Initial startup scan failed', err);
+    });
+  }
+
+  private async initializeAndScan(): Promise<void> {
+    if (this.disposed) {
       return;
     }
 
-    void this.runWorkspaceScan({ notify: false }).catch((err: unknown) => {
-      this.logError('Initial workspace scan failed', err);
-    });
+    const entitlement = await this.licenseService.loadEntitlement();
+    if (this.disposed) {
+      return;
+    }
+    this.sidebarProvider.setEntitlement(entitlement);
+
+    if (
+      this.latestWorkspaceEpoch > 0 ||
+      this.hasCompletedScan ||
+      getLocalWorkspaceFolders().length === 0
+    ) {
+      return;
+    }
+
+    await this.runWorkspaceScan({ notify: false });
   }
 
   async runWorkspaceScan(options: WorkspaceScanOptions): Promise<void> {
@@ -546,10 +603,24 @@ class ShipSafeExtensionController implements vscode.Disposable {
       return;
     }
 
+    if (payload.findingId.startsWith('locked:')) {
+      if (!this.licenseService.isPro()) {
+        await this.promptUpgradeToPro('inspect locations for Pro rules');
+      }
+      return;
+    }
+
     const requestedPath = path.resolve(payload.filePath);
     const knownFinding = this.diagnostics
       .getAllFindings()
       .find((finding) => finding.id === payload.findingId);
+
+    if (knownFinding?.tier === 'pro' && !this.licenseService.isPro()) {
+      await this.promptUpgradeToPro(
+        `inspect locations for Pro rule [${knownFinding.ruleId}]`
+      );
+      return;
+    }
 
     if (knownFinding) {
       if (!pathsEqual(knownFinding.filePath, requestedPath)) {
@@ -647,6 +718,13 @@ class ShipSafeExtensionController implements vscode.Disposable {
   }
 
   private async copyTargetFindingPrompt(target: Finding): Promise<void> {
+    if (target.tier === 'pro' && !this.licenseService.isPro()) {
+      await this.promptUpgradeToPro(
+        `copy AI fix prompts for Pro rule [${target.ruleId}]`
+      );
+      return;
+    }
+
     const safePrompt = redactSecrets(target.fixPrompt);
     await vscode.env.clipboard.writeText(safePrompt);
     this.sidebarProvider.notifyCopied('single', target.id);
@@ -661,6 +739,11 @@ class ShipSafeExtensionController implements vscode.Disposable {
 
   private async copyAllFixPrompts(): Promise<void> {
     if (this.disposed) {
+      return;
+    }
+
+    if (!this.licenseService.isPro()) {
+      await this.promptUpgradeToPro('copy combined AI fix prompts for all findings');
       return;
     }
 
@@ -693,6 +776,11 @@ class ShipSafeExtensionController implements vscode.Disposable {
 
   private async exportReport(): Promise<void> {
     if (this.disposed) {
+      return;
+    }
+
+    if (!this.licenseService.isPro()) {
+      await this.promptUpgradeToPro('export Markdown security reports');
       return;
     }
 
@@ -755,6 +843,176 @@ class ShipSafeExtensionController implements vscode.Disposable {
       void vscode.window.showInformationMessage(
         'ShipSafe: Opened Markdown security report.'
       );
+    }
+  }
+
+  private async activateLicense(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    if (typeof vscode.window.showInputBox !== 'function') {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: License key entry is unavailable in this host environment.'
+      );
+      return;
+    }
+
+    const rawKey = await vscode.window.showInputBox({
+      title: 'ShipSafe Pro — Activate License Key',
+      prompt: 'Enter your ShipSafe Pro license key',
+      placeHolder: 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
+      password: true,
+      ignoreFocusOut: true,
+      validateInput: (value) =>
+        value.trim().length === 0 ? 'Enter a valid ShipSafe Pro license key.' : undefined,
+    });
+
+    if (this.disposed || rawKey === undefined) {
+      return;
+    }
+
+    const result = await this.licenseService.activateLicenseKey(rawKey);
+    if (this.disposed) {
+      return;
+    }
+
+    if (result.success) {
+      this.sidebarProvider.setEntitlement(result.entitlement);
+      this.logLine(
+        `Activated ShipSafe Pro license (${result.entitlement.licenseKeyMasked ?? 'active'}).`
+      );
+      void vscode.window.showInformationMessage(`ShipSafe: ${result.message}`);
+    } else {
+      this.logLine(`License activation rejected: ${result.message}`);
+      void vscode.window.showErrorMessage(`ShipSafe: ${result.message}`);
+    }
+  }
+
+  private async deactivateLicense(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    if (!this.licenseService.isPro()) {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: No active Pro license to deactivate.'
+      );
+      return;
+    }
+
+    await this.licenseService.deactivateLicense();
+    if (this.disposed) {
+      return;
+    }
+
+    this.logLine('Deactivated ShipSafe Pro license. Switched to Free plan.');
+    void vscode.window.showInformationMessage(
+      'ShipSafe: Pro license deactivated. Switched to Free plan.'
+    );
+  }
+
+  private async upgradeToPro(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    await this.promptUpgradeToPro(
+      'unlock all 20 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard',
+      true
+    );
+  }
+
+  private async promptUpgradeToPro(
+    featureDescription: string,
+    fallbackOpenExternalOnDismiss = false
+  ): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    const getProLabel = `Get Pro — ${PRO_PRICE_LABEL}`;
+    const enterKeyLabel = 'Enter License Key';
+
+    if (typeof vscode.window.showInformationMessage === 'function') {
+      const selected = await vscode.window.showInformationMessage(
+        `ShipSafe Pro (${PRO_PRICE_LABEL}) is required to ${featureDescription}.`,
+        getProLabel,
+        enterKeyLabel
+      );
+
+      if (this.disposed) {
+        return;
+      }
+
+      if (selected === enterKeyLabel) {
+        await this.activateLicense();
+        return;
+      }
+
+      if (selected === getProLabel || (selected === undefined && fallbackOpenExternalOnDismiss)) {
+        await this.openCheckoutUrl();
+      }
+      return;
+    }
+
+    await this.openCheckoutUrl();
+  }
+
+  private async openCheckoutUrl(): Promise<void> {
+    if (
+      vscode.env &&
+      typeof vscode.env.openExternal === 'function' &&
+      typeof vscode.Uri?.parse === 'function'
+    ) {
+      await vscode.env.openExternal(vscode.Uri.parse(CHECKOUT_URL));
+    }
+  }
+
+  private async installPreCommitHookCommand(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    if (!this.licenseService.isPro()) {
+      await this.promptUpgradeToPro('install the local Git Pre-Commit Security Guard');
+      return;
+    }
+
+    const folders = getLocalWorkspaceFolders();
+    if (folders.length === 0) {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: Open a local Git workspace folder to install the pre-commit security guard.'
+      );
+      return;
+    }
+
+    const results = await Promise.all(
+      folders.map((folder) => installPreCommitHook(folder.uri.fsPath))
+    );
+    if (this.disposed) {
+      return;
+    }
+
+    const installedResults = results.filter((entry) => entry.installed);
+    if (installedResults.length > 0) {
+      for (const entry of installedResults) {
+        this.logLine(entry.message);
+      }
+      const message =
+        installedResults.length === 1 && folders.length === 1
+          ? `ShipSafe: ${installedResults[0].message}`
+          : `ShipSafe: Installed pre-commit security guard in ${installedResults.length} of ${folders.length} workspace folder(s).`;
+      void vscode.window.showInformationMessage(message);
+      return;
+    }
+
+    const firstFailure = results[0];
+    this.logLine(firstFailure.message);
+    if (firstFailure.reason === 'io-error') {
+      void vscode.window.showErrorMessage(`ShipSafe: ${firstFailure.message}`);
+    } else {
+      void vscode.window.showInformationMessage(`ShipSafe: ${firstFailure.message}`);
     }
   }
 
@@ -892,7 +1150,7 @@ let activeController: ShipSafeExtensionController | undefined;
 export function activate(context: vscode.ExtensionContext): void {
   activeController?.dispose();
   const extensionUri = context?.extensionUri ?? vscode.Uri.file(__dirname);
-  const controller = new ShipSafeExtensionController(extensionUri);
+  const controller = new ShipSafeExtensionController(extensionUri, context?.secrets);
   activeController = controller;
   context.subscriptions.push(controller);
 

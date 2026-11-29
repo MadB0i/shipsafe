@@ -5,6 +5,11 @@
   "version": "0.1.0",
   "publisher": "shipsafe",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#09090b",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -12,6 +17,26 @@
     "Linters",
     "Other"
   ],
+  "keywords": [
+    "security",
+    "secrets",
+    "vibe-coding",
+    "cursor",
+    "ai",
+    "supabase",
+    "firebase",
+    "nextjs",
+    "scanner",
+    "local-first"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MadB0i/shipsafe.git"
+  },
+  "homepage": "https://github.com/MadB0i/shipsafe#readme",
+  "bugs": {
+    "url": "https://github.com/MadB0i/shipsafe/issues"
+  },
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished"
@@ -59,6 +84,22 @@
       {
         "command": "shipsafe.exportReport",
         "title": "ShipSafe: Export Markdown Security Report"
+      },
+      {
+        "command": "shipsafe.activateLicense",
+        "title": "ShipSafe: Activate Pro License"
+      },
+      {
+        "command": "shipsafe.deactivateLicense",
+        "title": "ShipSafe: Deactivate Pro License"
+      },
+      {
+        "command": "shipsafe.upgradeToPro",
+        "title": "ShipSafe: Upgrade to Pro ($19 One-Time)"
+      },
+      {
+        "command": "shipsafe.installPreCommitHook",
+        "title": "ShipSafe: Install Pre-Commit Security Guard (Pro)"
       }
     ],
     "configuration": {
@@ -76,11 +117,13 @@
     "typecheck": "tsc --noEmit",
     "build": "node esbuild.mjs",
     "test": "tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\"",
-    "generate:demo": "tsc -p tsconfig.test.json && node out/test/helpers/generateDemoCli.js"
+    "generate:demo": "tsc -p tsconfig.test.json && node out/test/helpers/generateDemoCli.js",
+    "generate:icon": "node scripts/generateIcon.mjs",
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@types/vscode": "^1.146.0",
+    "@types/vscode": "1.85.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }

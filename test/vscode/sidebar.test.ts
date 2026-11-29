@@ -5,6 +5,11 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import * as vm from 'node:vm';
 import type * as vscode from 'vscode';
+import {
+  CHECKOUT_URL,
+  LICENSE_SECRET_STORAGE_KEY,
+  PRO_PRICE_LABEL,
+} from '../../src/licensing/config';
 import type { Finding, ScanResult } from '../../src/types';
 import {
   buildSidebarCsp,
@@ -29,6 +34,7 @@ const { activate, deactivate } = require('../../src/extension') as typeof import
 const {
   SHIPSAFE_SIDEBAR_VIEW_ID,
   ShipSafeSidebarProvider,
+  toSidebarFindingItem,
 } = require('../../src/vscode/sidebarProvider') as typeof import('../../src/vscode/sidebarProvider');
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -215,7 +221,11 @@ class MockDomNode {
       return expected === undefined || actual === expected;
     }
     if (selector.startsWith('.')) {
-      return this.classList.contains(selector.slice(1));
+      const requiredClasses = selector.slice(1).split('.').filter(Boolean);
+      return (
+        requiredClasses.length > 0 &&
+        requiredClasses.every((cls) => this.classList.contains(cls))
+      );
     }
     if (selector.startsWith('#')) {
       return this.id === selector.slice(1);
@@ -453,15 +463,29 @@ function makeScanResult(
 }
 
 describe('Manifest and Activity Bar icon verification', () => {
-  it('registers shipsafe Activity Bar container, dashboard view, and all 6 commands in package.json', async () => {
+  it('registers shipsafe Activity Bar container, dashboard view, Marketplace metadata, and all 10 commands in package.json', async () => {
     const pkgRaw = await fs.readFile(path.join(REPO_ROOT, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as {
+      icon?: string;
+      galleryBanner?: { color?: string; theme?: string };
+      keywords?: string[];
+      repository?: { type?: string; url?: string };
+      homepage?: string;
+      bugs?: { url?: string };
       contributes: {
         viewsContainers: { activitybar: Array<{ id: string; title: string; icon: string }> };
         views: Record<string, Array<{ type: string; id: string; name: string }>>;
         commands: Array<{ command: string; title: string }>;
       };
     };
+
+    assert.equal(pkg.icon, 'media/icon.png');
+    assert.deepEqual(pkg.galleryBanner, { color: '#09090b', theme: 'dark' });
+    assert.ok(Array.isArray(pkg.keywords) && pkg.keywords.length >= 5);
+    assert.equal(pkg.repository?.type, 'git');
+    assert.match(pkg.repository?.url ?? '', /^https:\/\/github\.com\//);
+    assert.match(pkg.homepage ?? '', /^https:\/\/github\.com\//);
+    assert.match(pkg.bugs?.url ?? '', /^https:\/\/github\.com\//);
 
     const container = pkg.contributes.viewsContainers.activitybar.find(
       (entry) => entry.id === 'shipsafe'
@@ -476,14 +500,20 @@ describe('Manifest and Activity Bar icon verification', () => {
     assert.equal(view.type, 'webview');
 
     const registeredCommands = new Set(pkg.contributes.commands.map((c) => c.command));
-    for (const expectedCommand of [
+    const expectedCommands = [
       'shipsafe.scanWorkspace',
       'shipsafe.scanCurrentFile',
       'shipsafe.copyFixPrompt',
       'shipsafe.openDashboard',
       'shipsafe.copyAllFixPrompts',
       'shipsafe.exportReport',
-    ]) {
+      'shipsafe.activateLicense',
+      'shipsafe.deactivateLicense',
+      'shipsafe.upgradeToPro',
+      'shipsafe.installPreCommitHook',
+    ];
+    assert.equal(registeredCommands.size, expectedCommands.length);
+    for (const expectedCommand of expectedCommands) {
       assert.equal(
         registeredCommands.has(expectedCommand),
         true,
@@ -492,7 +522,18 @@ describe('Manifest and Activity Bar icon verification', () => {
     }
   });
 
-  it('ships media/shipsafe-icon.svg with 24x24 viewBox, currentColor, and zero scripts/external URLs', async () => {
+  it('ships media/icon.png as a valid 128x128 PNG and media/shipsafe-icon.svg with 24x24 viewBox', async () => {
+    const pngBuf = await fs.readFile(path.join(REPO_ROOT, 'media', 'icon.png'));
+    assert.ok(pngBuf.length > 24);
+    assert.deepEqual(
+      [...pngBuf.subarray(0, 8)],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      'Expected valid PNG magic bytes in media/icon.png'
+    );
+    assert.equal(pngBuf.subarray(12, 16).toString('ascii'), 'IHDR');
+    assert.equal(pngBuf.readUInt32BE(16), 128, 'Expected media/icon.png width = 128');
+    assert.equal(pngBuf.readUInt32BE(20), 128, 'Expected media/icon.png height = 128');
+
     const iconPath = path.join(REPO_ROOT, 'media', 'shipsafe-icon.svg');
     const svg = await fs.readFile(iconPath, 'utf8');
 
@@ -672,9 +713,10 @@ describe('ShipSafeSidebarProvider unit and message round-trip suite', () => {
     const readyState = provider.getLatestState();
     assert.equal(readyState.status, 'ready');
     assert.equal(readyState.findings.length, 1);
-    assert.equal(readyState.findings[0].snippet.includes(rawSecret), false);
-    assert.equal(readyState.findings[0].message.includes(rawSecret), false);
-    assert.equal(readyState.findings[0].explanation.includes(rawSecret), false);
+    assert.equal(readyState.findings[0].locked, false);
+    assert.equal((readyState.findings[0].snippet ?? '').includes(rawSecret), false);
+    assert.equal((readyState.findings[0].message ?? '').includes(rawSecret), false);
+    assert.equal((readyState.findings[0].explanation ?? '').includes(rawSecret), false);
     assert.equal('fixPrompt' in readyState.findings[0], false);
 
     provider.notifyCopied('single', finding.id);
@@ -732,6 +774,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       type: 'state',
       payload: {
         status: 'ready',
+        plan: 'pro',
         workspaceName: '<script>alert("ws")</script>',
         filesScanned: 3,
         durationMs: 11,
@@ -875,6 +918,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     assert.ok(html.includes('--cta-bg: #f4f4f5;'));
     assert.ok(html.includes('--cta-fg: #09090b;'));
     copyAllBtn.dispatchEvent({ type: 'click', target: copyAllBtn });
+    harness.sendFromExtension({ type: 'copied', scope: 'all' });
     assert.equal(copyAllBtn.textContent, '✓ Copied Prompt');
 
     const exportBtn = harness.documentObj.getElementById('export-report-btn');
@@ -916,6 +960,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       type: 'state',
       payload: {
         status: 'ready',
+        plan: 'pro',
         workspaceName: 'demo-app',
         filesScanned: 10,
         durationMs: 9,
@@ -1020,6 +1065,136 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     groupHeader.dispatchEvent({ type: 'click', target: groupHeader });
     assert.equal(groupHeader.getAttribute('aria-expanded'), 'false');
   });
+
+  it('strips all sensitive Pro finding fields on Free plan, renders locked XSS titles safely, and groups locked items under Pro Rules (Locked)', () => {
+    const proFinding = makeFinding({
+      id: 'SS-CFG-005:src/server/cors-secret-route.ts:42:7',
+      ruleId: 'SS-CFG-005',
+      title: '"><svg onload=alert(1)><script>alert(2)</script>CORS Wildcard',
+      severity: 'high',
+      category: 'misconfig',
+      tier: 'pro',
+      filePath: '/repo/src/server/cors-secret-route.ts',
+      relativePath: 'src/server/cors-secret-route.ts',
+      line: 42,
+      column: 7,
+      endLine: 42,
+      endColumn: 25,
+      snippet: 'origin: "*", credentials: true',
+      message: 'Wildcard CORS with credentials enabled.',
+      explanation: 'Restrict `origin` to explicit trusted domains.',
+      fixPrompt: 'Replace origin: "*" with an explicit allowlist.',
+    });
+    const freeFinding = makeFinding({
+      id: 'SS-SEC-001:src/client.ts:3:13',
+      tier: 'free',
+    });
+
+    const lockedItem = toSidebarFindingItem(proFinding, 'free');
+    assert.equal(lockedItem.locked, true);
+    assert.equal(lockedItem.tier, 'pro');
+    assert.equal(lockedItem.ruleId, 'SS-CFG-005');
+    assert.match(lockedItem.id, /^locked:SS-CFG-005:[a-f0-9]{12}$/);
+    const serializedLocked = JSON.stringify(lockedItem);
+    assert.equal(serializedLocked.includes('cors-secret-route.ts'), false);
+    assert.equal(serializedLocked.includes('42'), false);
+    assert.equal(serializedLocked.includes('credentials'), false);
+    assert.equal(serializedLocked.includes('fixPrompt'), false);
+    for (const forbiddenKey of [
+      'filePath',
+      'relativePath',
+      'line',
+      'column',
+      'endLine',
+      'endColumn',
+      'snippet',
+      'message',
+      'explanation',
+      'fixPrompt',
+    ]) {
+      assert.equal(forbiddenKey in lockedItem, false, `Unexpected leaked key ${forbiddenKey}`);
+    }
+
+    // Also verify ShipSafeSidebarProvider emits zero Pro details on Free plan
+    const provider = new ShipSafeSidebarProvider(
+      MockUri.file(REPO_ROOT) as unknown as vscode.Uri,
+      {
+        onScanWorkspace: () => undefined,
+        onOpenFinding: () => undefined,
+        onCopyFixPrompt: () => undefined,
+        onCopyAllFixPrompts: () => undefined,
+        onExportReport: () => undefined,
+      }
+    );
+    const view = createMockWebviewView(SHIPSAFE_SIDEBAR_VIEW_ID, 'vscode-webview://free-test');
+    provider.resolveWebviewView(
+      view as unknown as vscode.WebviewView,
+      {} as vscode.WebviewViewResolveContext,
+      {} as vscode.CancellationToken
+    );
+    provider.updateFromScan(makeScanResult([freeFinding, proFinding]), 'free-app');
+    const latestPayload = JSON.stringify(view.webview.postedMessages.at(-1));
+    assert.equal(latestPayload.includes('cors-secret-route.ts'), false);
+    assert.equal(latestPayload.includes('credentials: true'), false);
+    assert.equal(latestPayload.includes('Replace origin:'), false);
+
+    // Render in node:vm DOM harness and verify XSS safety, upgradeToPro action, and By File grouping
+    const nonce = generateNonce();
+    const html = buildSidebarWebviewHtml({ cspSource: 'vscode-webview://free-vm' }, nonce);
+    const harness = createWebviewDomHarness(html);
+
+    harness.sendFromExtension(view.webview.postedMessages.at(-1));
+
+    const findingsList = harness.documentObj.getElementById('findings-list');
+    assert.ok(findingsList);
+    for (const el of collectAllElements(findingsList)) {
+      assert.notEqual(el.tagName, 'script');
+      assert.notEqual(el.tagName, 'img');
+      if (el.tagName === 'svg') {
+        assert.equal(el.getAttribute('class'), 'file-icon');
+      }
+      for (const attrName of el.attributes.keys()) {
+        assert.equal(attrName.startsWith('on'), false);
+      }
+    }
+
+    const lockedCards = findingsList.querySelectorAll('.is-locked');
+    assert.equal(lockedCards.length, 1);
+    assert.equal(lockedCards[0].textContent.includes(proFinding.title), true);
+    assert.equal(lockedCards[0].textContent.includes('cors-secret-route.ts'), false);
+    assert.equal(lockedCards[0].querySelector('button[data-action="copy-fix"]'), null);
+    assert.equal(lockedCards[0].querySelector('button[data-action="open-finding"]'), null);
+
+    // Clicking Unlock Pro or the locked card emits upgradeToPro (never openFinding/copyFixPrompt)
+    const unlockBtn = lockedCards[0].querySelector('button[data-action="upgrade-pro"]');
+    assert.ok(unlockBtn);
+    unlockBtn.dispatchEvent({ type: 'click', target: unlockBtn });
+    lockedCards[0].dispatchEvent({ type: 'click', target: lockedCards[0] });
+
+    // Header license button shows Activate Key on Free and emits activateLicense
+    const licenseBtn = harness.documentObj.getElementById('license-btn');
+    assert.ok(licenseBtn);
+    assert.equal(licenseBtn.textContent, 'Activate Key');
+    licenseBtn.dispatchEvent({ type: 'click', target: licenseBtn });
+
+    // By File view groups locked Pro items under "Pro Rules (Locked)"
+    const byFileBtn = harness.bodyEl.querySelector('button[data-view="by-file"]');
+    assert.ok(byFileBtn);
+    byFileBtn.dispatchEvent({ type: 'click', target: byFileBtn });
+    const groupPaths = findingsList
+      .querySelectorAll('.file-group-path')
+      .map((el) => el.textContent);
+    assert.deepEqual(groupPaths, ['src/client.ts', 'Pro Rules (Locked)']);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(harness.postedToExtension)), [
+      { type: 'ready' },
+      { type: 'upgradeToPro' },
+      { type: 'upgradeToPro' },
+      { type: 'activateLicense' },
+    ]);
+
+    provider.dispose();
+  });
 });
 
 describe('Extension Sprint 2 live synchronization & openFinding path traversal defense', () => {
@@ -1054,11 +1229,20 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
         index: 0,
       },
     ];
+    await state.secrets.store(
+      LICENSE_SECRET_STORAGE_KEY,
+      JSON.stringify({
+        plan: 'pro',
+        licenseKeyMasked: 'PRO1-...-SYNC',
+        activatedAt: '2026-11-29T00:00:00.000Z',
+      })
+    );
 
     const subscriptions: Array<{ dispose(): void }> = [];
     activate({
       subscriptions,
       extensionUri: MockUri.file(REPO_ROOT),
+      secrets: state.secrets,
     } as unknown as vscode.ExtensionContext);
 
     const view = await resolveMockWebviewView(SHIPSAFE_SIDEBAR_VIEW_ID);
@@ -1183,5 +1367,192 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
       );
     assert.ok(fileScanMsg, 'Expected scanCurrentFile to sync 80/100 score to Webview');
     assert.equal(fileScanMsg.payload.findings.length, 1);
+  });
+
+  it('enforces Free vs Pro gating end-to-end and unlocks/re-locks sidebar & commands on license activation/deactivation', async () => {
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-gating-e2e-'));
+    const srcDir = path.join(tempRoot, 'src');
+    await fs.mkdir(srcDir, { recursive: true });
+
+    const freeSecret = ['sk', 'proj', 'FreeRuleSecretKey1234567890abcd'].join('-');
+    const freeFile = path.join(srcDir, 'free-secret.ts');
+    const proFile = path.join(srcDir, 'pro-cors.ts');
+    await fs.writeFile(freeFile, `export const key = "${freeSecret}";\n`, 'utf8');
+    await fs.writeFile(
+      proFile,
+      "app.use(cors({ origin: '*', credentials: true }));\n",
+      'utf8'
+    );
+
+    const state = getMockVscodeState();
+    state.workspaceFolders = [
+      {
+        uri: MockUri.file(tempRoot),
+        name: 'shipsafe-gating-e2e',
+        index: 0,
+      },
+    ];
+
+    activate({
+      subscriptions: [],
+      extensionUri: MockUri.file(REPO_ROOT),
+      secrets: state.secrets,
+    } as unknown as vscode.ExtensionContext);
+
+    const view = await resolveMockWebviewView(SHIPSAFE_SIDEBAR_VIEW_ID);
+    await new Promise((resolve) => setTimeout(resolve, 160));
+
+    type StateMsg = {
+      type: 'state';
+      payload: {
+        status: string;
+        plan: 'free' | 'pro';
+        licenseKeyMasked?: string;
+        findings: Array<{
+          id: string;
+          ruleId: string;
+          tier: 'free' | 'pro';
+          locked: boolean;
+          filePath?: string;
+          relativePath?: string;
+          line?: number;
+          snippet?: string;
+        }>;
+      };
+    };
+
+    const getLatestStateMsg = (): StateMsg => {
+      const found = [...view.webview.postedMessages]
+        .reverse()
+        .find(
+          (m): m is StateMsg =>
+            Boolean(
+              m &&
+                typeof m === 'object' &&
+                (m as { type?: string }).type === 'state' &&
+                (m as { payload?: { status?: string } }).payload?.status === 'ready'
+            )
+        );
+      assert.ok(found, 'Expected ready state posted to Webview');
+      return found;
+    };
+
+    // 1. Free plan: Free finding unlocked, Pro finding locked with ZERO path/line/snippet leaks
+    const freeStateMsg = getLatestStateMsg();
+    assert.equal(freeStateMsg.payload.plan, 'free');
+    const freeItem = freeStateMsg.payload.findings.find((f) => f.ruleId === 'SS-SEC-001');
+    const lockedProItem = freeStateMsg.payload.findings.find((f) => f.ruleId === 'SS-CFG-005');
+    assert.ok(freeItem && lockedProItem);
+    assert.equal(freeItem.locked, false);
+    assert.equal(lockedProItem.locked, true);
+    assert.match(lockedProItem.id, /^locked:SS-CFG-005:[a-f0-9]{12}$/);
+    const serializedLockedPro = JSON.stringify(lockedProItem);
+    assert.equal(serializedLockedPro.includes('pro-cors.ts'), false);
+    assert.equal(serializedLockedPro.includes('credentials'), false);
+    assert.equal(lockedProItem.relativePath, undefined);
+    assert.equal(lockedProItem.filePath, undefined);
+    assert.equal(lockedProItem.line, undefined);
+    assert.equal(lockedProItem.snippet, undefined);
+
+    // 2. Gated commands on Free must NOT leak or execute Pro actions
+    state.infoMessageSelection = `Get Pro — ${PRO_PRICE_LABEL}`;
+    state.activeTextEditor = {
+      document: { uri: MockUri.file(proFile), fileName: proFile },
+      selection: { active: new MockPosition(0, 16) },
+    };
+
+    await state.commands.get('shipsafe.copyFixPrompt')!();
+    assert.equal(state.clipboardText, '');
+    assert.equal(state.openedExternalUrls.at(-1), CHECKOUT_URL);
+
+    await state.commands.get('shipsafe.copyAllFixPrompts')!();
+    assert.equal(state.clipboardText, '');
+
+    state.saveDialogTarget = MockUri.file(path.join(tempRoot, 'SHIPSAFE-REPORT.md'));
+    await state.commands.get('shipsafe.exportReport')!();
+    assert.equal(state.writtenFiles.length, 0);
+
+    await state.commands.get('shipsafe.installPreCommitHook')!();
+    const hookExists = await fs
+      .access(path.join(tempRoot, '.git', 'hooks', 'pre-commit'))
+      .then(() => true)
+      .catch(() => false);
+    assert.equal(hookExists, false);
+
+    view.webview.fireMessage({
+      type: 'openFinding',
+      findingId: lockedProItem.id,
+      filePath: proFile,
+      line: 1,
+      column: 16,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(state.openedDocuments.length, 0);
+
+    // Clicking "Enter License Key" in upgrade prompt triggers activateLicense input box
+    const rawLicenseKey = 'SHIP-FREE-2PRO-9999';
+    state.infoMessageSelection = 'Enter License Key';
+    state.inputBoxValue = rawLicenseKey;
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          activated: true,
+          license_key: { status: 'active' },
+          instance: { id: 'inst-e2e' },
+        }),
+      }) as unknown as Response) as typeof globalThis.fetch;
+
+    try {
+      await state.commands.get('shipsafe.copyAllFixPrompts')!();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // 3. Pro activation unlocks sidebar cards, SecretStorage (masked), and all Pro commands
+    const storedSecret = await state.secrets.get(LICENSE_SECRET_STORAGE_KEY);
+    assert.ok(storedSecret);
+    assert.equal(storedSecret.includes(rawLicenseKey), false);
+    assert.equal(storedSecret.includes('SHIP-...-9999'), true);
+
+    const proStateMsg = getLatestStateMsg();
+    assert.equal(proStateMsg.payload.plan, 'pro');
+    assert.equal(proStateMsg.payload.licenseKeyMasked, 'SHIP-...-9999');
+    const unlockedProItem = proStateMsg.payload.findings.find((f) => f.ruleId === 'SS-CFG-005');
+    assert.ok(unlockedProItem);
+    assert.equal(unlockedProItem.locked, false);
+    assert.equal(unlockedProItem.relativePath, 'src/pro-cors.ts');
+    assert.ok((unlockedProItem.snippet ?? '').includes('origin'));
+
+    await state.commands.get('shipsafe.copyFixPrompt')!(unlockedProItem.id);
+    assert.match(state.clipboardText, /\[SS-CFG-005\]/);
+
+    state.clipboardText = '';
+    await state.commands.get('shipsafe.copyAllFixPrompts')!();
+    assert.match(state.clipboardText, /\[SS-SEC-001\]/);
+    assert.match(state.clipboardText, /\[SS-CFG-005\]/);
+    assert.equal(state.clipboardText.includes(freeSecret), false);
+
+    await state.commands.get('shipsafe.exportReport')!();
+    assert.equal(state.writtenFiles.length, 1);
+
+    // 4. Deactivate license reverts sidebar & commands back to Free cleanly
+    await state.commands.get('shipsafe.deactivateLicense')!();
+    assert.equal(await state.secrets.get(LICENSE_SECRET_STORAGE_KEY), undefined);
+
+    const relockedMsg = getLatestStateMsg();
+    assert.equal(relockedMsg.payload.plan, 'free');
+    const relockedPro = relockedMsg.payload.findings.find((f) => f.ruleId === 'SS-CFG-005');
+    assert.ok(relockedPro);
+    assert.equal(relockedPro.locked, true);
+    assert.equal(relockedPro.relativePath, undefined);
+    assert.equal(relockedPro.snippet, undefined);
+
+    state.clipboardText = '';
+    await state.commands.get('shipsafe.copyAllFixPrompts')!();
+    assert.equal(state.clipboardText, '');
   });
 });
