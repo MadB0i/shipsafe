@@ -1,0 +1,57 @@
+{
+  "name": "shipsafe",
+  "displayName": "ShipSafe — Local Security Scanner",
+  "description": "100% local-first security scanner for AI-built apps with a 0–100 Launch Readiness Score and 1-click Copy AI Fix Prompt.",
+  "version": "0.1.0",
+  "publisher": "shipsafe",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "shipsafe.scanWorkspace",
+        "title": "ShipSafe: Scan Workspace"
+      },
+      {
+        "command": "shipsafe.scanCurrentFile",
+        "title": "ShipSafe: Scan Current File"
+      },
+      {
+        "command": "shipsafe.copyFixPrompt",
+        "title": "ShipSafe: Copy AI Fix Prompt"
+      }
+    ],
+    "configuration": {
+      "title": "ShipSafe",
+      "properties": {
+        "shipsafe.scanOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan the active file on save (debounced 300ms)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "test": "tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\"",
+    "generate:demo": "tsc -p tsconfig.test.json && node out/test/helpers/generateDemoCli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.146.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,945 @@
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import type { WalkedFile, WorkspaceContext, WorkspacePackageJson } from '../types';
+
+/** Maximum file size scanned by ShipSafe (500 KB). */
+export const MAX_FILE_SIZE_BYTES = 500 * 1024;
+
+/** Number of leading bytes inspected for NUL bytes to detect binary files. */
+export const BINARY_CHECK_BYTES = 8 * 1024;
+
+/** Directories always skipped during workspace walking and single-file scanning. */
+export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  '.next',
+  'out',
+  '.nuxt',
+  '.svelte-kit',
+  '.turbo',
+  '.cache',
+  'coverage',
+  '.vscode-test',
+]);
+
+/** Lockfiles skipped to avoid noisy false positives and large dependency trees. */
+export const SKIPPED_LOCKFILES: ReadonlySet<string> = new Set([
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lockb',
+  'bun.lock',
+  'composer.lock',
+  'Gemfile.lock',
+  'Cargo.lock',
+  'poetry.lock',
+  'Pipfile.lock',
+]);
+
+const SKIPPED_LOCKFILES_LOWER: ReadonlySet<string> = new Set(
+  Array.from(SKIPPED_LOCKFILES, (name) => name.toLowerCase())
+);
+
+/** Common binary and archive extensions skipped without reading file contents. */
+export const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.ico',
+  '.bmp',
+  '.tiff',
+  '.tif',
+  '.avif',
+  '.svgz',
+  '.pdf',
+  '.zip',
+  '.tar',
+  '.gz',
+  '.tgz',
+  '.bz2',
+  '.xz',
+  '.7z',
+  '.rar',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.eot',
+  '.mp3',
+  '.mp4',
+  '.mov',
+  '.avi',
+  '.mkv',
+  '.webm',
+  '.wav',
+  '.flac',
+  '.ogg',
+  '.m4a',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.bin',
+  '.dat',
+  '.wasm',
+  '.class',
+  '.jar',
+  '.war',
+  '.ear',
+  '.pyc',
+  '.pyo',
+  '.pyd',
+  '.o',
+  '.obj',
+  '.a',
+  '.lib',
+  '.node',
+  '.sqlite',
+  '.sqlite3',
+  '.db',
+  '.psd',
+  '.ai',
+  '.sketch',
+  '.fig',
+  '.dmg',
+  '.iso',
+  '.apk',
+  '.ipa',
+  '.vsix',
+]);
+
+/** Options controlling file walker limits and ignore behavior. */
+export interface WalkOptions {
+  readonly maxFileSizeBytes?: number;
+  readonly extraIgnoreDirs?: readonly string[];
+}
+
+/** Result returned by `walkWorkspace`. */
+export interface WalkWorkspaceResult {
+  readonly files: WalkedFile[];
+  readonly workspace: WorkspaceContext;
+  readonly filesSkipped: number;
+}
+
+/** Reason a single file was skipped by `readSingleFile`. */
+export type SkippedFileReason =
+  | 'not-found'
+  | 'not-a-file'
+  | 'ignored-dir'
+  | 'lockfile'
+  | 'gitignored'
+  | 'too-large'
+  | 'binary';
+
+/** Result returned by `readSingleFile`. */
+export interface ReadSingleFileResult {
+  readonly file: WalkedFile | null;
+  readonly workspace: WorkspaceContext;
+  readonly skippedReason?: SkippedFileReason;
+}
+
+interface GitIgnoreRule {
+  readonly baseDirRel: string;
+  readonly negated: boolean;
+  readonly dirOnly: boolean;
+  readonly regex: RegExp;
+}
+
+/** Convert OS-specific path separators to POSIX forward slashes. */
+export function toPosixPath(inputPath: string): string {
+  return inputPath.split(path.sep).join('/');
+}
+
+/**
+ * Returns true if the filename is a `.env` or `.env.*` file
+ * (including `.env.local`, `.env.production`, `.env.example`, etc.).
+ */
+export function isDotEnvFileName(fileName: string): boolean {
+  return fileName === '.env' || fileName.startsWith('.env.');
+}
+
+/** Returns true for sample/template env files meant to be committed to Git. */
+export function isEnvTemplateFileName(fileName: string): boolean {
+  return (
+    isDotEnvFileName(fileName) &&
+    /\.(?:example|sample|template|defaults|schema)$/i.test(fileName)
+  );
+}
+
+/** Returns true for real `.env` files that typically hold runtime configuration/secrets. */
+export function isActiveEnvFileName(fileName: string): boolean {
+  return isDotEnvFileName(fileName) && !isEnvTemplateFileName(fileName);
+}
+
+function isLockfile(fileName: string): boolean {
+  return SKIPPED_LOCKFILES_LOWER.has(fileName.toLowerCase());
+}
+
+function escapeRegexChar(ch: string): string {
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Strip unescaped trailing spaces in a .gitignore pattern line. */
+function stripUnescapedTrailingSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line[end - 1] === ' ') {
+    let backslashCount = 0;
+    let idx = end - 2;
+    while (idx >= 0 && line[idx] === '\\') {
+      backslashCount++;
+      idx--;
+    }
+    if (backslashCount % 2 === 1) {
+      break;
+    }
+    end--;
+  }
+  return line.slice(0, end);
+}
+
+/** Convert a parsed gitignore glob body into a regex body without anchors. */
+function globBodyToRegex(pattern: string): string {
+  let out = '';
+  let i = 0;
+
+  while (i < pattern.length) {
+    const ch = pattern[i];
+
+    // Escaped character
+    if (ch === '\\' && i + 1 < pattern.length) {
+      out += escapeRegexChar(pattern[i + 1]);
+      i += 2;
+      continue;
+    }
+
+    // Handle double-star globstars
+    if (ch === '*' && pattern[i + 1] === '*') {
+      const prevIsStartOrSlash = i === 0 || pattern[i - 1] === '/';
+      const nextIdx = i + 2;
+      const nextIsEndOrSlash = nextIdx === pattern.length || pattern[nextIdx] === '/';
+
+      if (prevIsStartOrSlash && nextIsEndOrSlash) {
+        if (i === 0 && nextIdx === pattern.length) {
+          out += '.*';
+          i += 2;
+          continue;
+        }
+        if (i === 0 && pattern[nextIdx] === '/') {
+          out += '(?:.*/)?';
+          i += 3;
+          continue;
+        }
+        if (i > 0 && pattern[i - 1] === '/' && nextIdx === pattern.length) {
+          // Preceding '/' was already processed? Look back: we handle '/**' lookahead below,
+          // but handle defensive fallback here too.
+          out += '.*';
+          i += 2;
+          continue;
+        }
+      }
+
+      // Any other '**' inside a path segment behaves like '*'
+      out += '[^/]*';
+      i += 2;
+      continue;
+    }
+
+    // Lookahead for '/**/' or trailing '/**'
+    if (ch === '/' && pattern.slice(i, i + 4) === '/**/') {
+      out += '(?:/|/.*/)';
+      i += 4;
+      // Consume redundant chained '**/' segments such as 'a/**/**/b'
+      while (pattern.slice(i, i + 3) === '**/') {
+        i += 3;
+      }
+      continue;
+    }
+
+    if (ch === '/' && i + 3 === pattern.length && pattern.slice(i) === '/**') {
+      out += '/.*';
+      i += 3;
+      continue;
+    }
+
+    if (ch === '*') {
+      out += '[^/]*';
+      i += 1;
+      continue;
+    }
+
+    if (ch === '?') {
+      out += '[^/]';
+      i += 1;
+      continue;
+    }
+
+    if (ch === '[') {
+      const closingIdx = findClosingBracket(pattern, i + 1);
+      if (closingIdx !== -1) {
+        const inner = pattern.slice(i + 1, closingIdx);
+        out += buildCharacterClass(inner);
+        i = closingIdx + 1;
+        continue;
+      }
+      out += '\\[';
+      i += 1;
+      continue;
+    }
+
+    out += escapeRegexChar(ch);
+    i += 1;
+  }
+
+  return out;
+}
+
+function findClosingBracket(pattern: string, startIdx: number): number {
+  let i = startIdx;
+  if (i < pattern.length && (pattern[i] === '!' || pattern[i] === '^')) {
+    i++;
+  }
+  if (i < pattern.length && pattern[i] === ']') {
+    i++;
+  }
+  while (i < pattern.length) {
+    if (pattern[i] === '\\' && i + 1 < pattern.length) {
+      i += 2;
+      continue;
+    }
+    if (pattern[i] === ']') {
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function buildCharacterClass(inner: string): string {
+  if (inner.length === 0) {
+    return '\\[\\]';
+  }
+  let content = inner;
+  let prefix = '';
+  if (content[0] === '!' || content[0] === '^') {
+    prefix = '^';
+    content = content.slice(1);
+  }
+  // Prevent matching '/' inside character classes per gitignore spec
+  return `[${prefix}${content.replace(/\//g, '')}]`;
+}
+
+/** Parse a `.gitignore` file's contents scoped to `baseDirRel` ('' for workspace root). */
+export function parseGitIgnoreRules(content: string, baseDirRel = ''): GitIgnoreRule[] {
+  const rules: GitIgnoreRule[] = [];
+  const normalizedBase = baseDirRel.replace(/^\/+|\/+$/g, '');
+  const lines = content.split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    const lineWithoutCr = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    const trimmed = stripUnescapedTrailingSpaces(lineWithoutCr);
+
+    if (trimmed.length === 0) {
+      continue;
+    }
+
+    // Comments start with unescaped '#'
+    if (trimmed.startsWith('#')) {
+      continue;
+    }
+
+    let pattern = trimmed;
+    let negated = false;
+
+    if (pattern.startsWith('!')) {
+      negated = true;
+      pattern = pattern.slice(1);
+    }
+
+    if (pattern.length === 0) {
+      continue;
+    }
+
+    // Trailing unescaped '/' means directory-only match
+    let dirOnly = false;
+    while (pattern.endsWith('/') && !pattern.endsWith('\\/')) {
+      dirOnly = true;
+      pattern = pattern.slice(0, -1);
+    }
+
+    if (pattern.length === 0) {
+      continue;
+    }
+
+    // Leading '/' anchors the rule to baseDirRel; any internal '/' also anchors it.
+    let anchored = false;
+    if (pattern.startsWith('/')) {
+      anchored = true;
+      pattern = pattern.slice(1);
+    } else if (pattern.includes('/')) {
+      anchored = true;
+    }
+
+    if (pattern.length === 0) {
+      continue;
+    }
+
+    const bodyRegex = globBodyToRegex(pattern);
+    const fullRegexStr = anchored ? `^${bodyRegex}$` : `^(?:.*/)?${bodyRegex}$`;
+
+    try {
+      rules.push({
+        baseDirRel: normalizedBase,
+        negated,
+        dirOnly,
+        regex: new RegExp(fullRegexStr),
+      });
+    } catch {
+      // Ignore malformed regex patterns from corrupted .gitignore lines
+    }
+  }
+
+  return rules;
+}
+
+/**
+ * Zero-dependency `.gitignore` matcher supporting root and nested `.gitignore` files.
+ */
+export class GitIgnoreMatcher {
+  private readonly rules: GitIgnoreRule[];
+
+  constructor(initialRules: readonly GitIgnoreRule[] = []) {
+    this.rules = [...initialRules];
+  }
+
+  /** Create a child matcher extending this matcher with rules from a nested `.gitignore`. */
+  extend(content: string, baseDirRel: string): GitIgnoreMatcher {
+    const nextRules = parseGitIgnoreRules(content, baseDirRel);
+    if (nextRules.length === 0) {
+      return this;
+    }
+    return new GitIgnoreMatcher([...this.rules, ...nextRules]);
+  }
+
+  /**
+   * Evaluate whether `relPathFromRoot` (POSIX relative path) is ignored,
+   * checking ancestor directories first (mirroring `git check-ignore`).
+   */
+  isIgnored(relPathFromRoot: string, isDirectory: boolean): boolean {
+    if (this.rules.length === 0) {
+      return false;
+    }
+
+    const cleanPath = relPathFromRoot.replace(/^\/+|\/+$/g, '');
+    if (!cleanPath) {
+      return false;
+    }
+
+    const segments = cleanPath.split('/');
+    let prefix = '';
+
+    for (let idx = 0; idx < segments.length; idx++) {
+      prefix = idx === 0 ? segments[0] : `${prefix}/${segments[idx]}`;
+      const prefixIsDir = idx < segments.length - 1 ? true : isDirectory;
+      if (this.matchesExactTarget(prefix, prefixIsDir)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private matchesExactTarget(targetRelPath: string, isDirectory: boolean): boolean {
+    let ignored = false;
+
+    for (const rule of this.rules) {
+      if (rule.dirOnly && !isDirectory) {
+        continue;
+      }
+
+      let relToBase: string;
+      if (rule.baseDirRel === '') {
+        relToBase = targetRelPath;
+      } else if (targetRelPath.startsWith(`${rule.baseDirRel}/`)) {
+        relToBase = targetRelPath.slice(rule.baseDirRel.length + 1);
+      } else {
+        continue;
+      }
+
+      if (rule.regex.test(relToBase)) {
+        ignored = !rule.negated;
+      }
+    }
+
+    return ignored;
+  }
+}
+
+async function loadPackageJsonMetadata(
+  workspaceRoot: string
+): Promise<{
+  packageJson?: WorkspacePackageJson;
+  packageDependencies: ReadonlySet<string>;
+}> {
+  const pkgPath = path.join(workspaceRoot, 'package.json');
+  const deps = new Set<string>();
+
+  try {
+    const stat = await fs.stat(pkgPath);
+    if (!stat.isFile() || stat.size > MAX_FILE_SIZE_BYTES) {
+      return { packageDependencies: deps };
+    }
+    const raw = await fs.readFile(pkgPath, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { packageDependencies: deps };
+    }
+
+    const record = parsed as Record<string, unknown>;
+    const dependencies = extractStringMap(record.dependencies);
+    const devDependencies = extractStringMap(record.devDependencies);
+
+    if (dependencies) {
+      for (const name of Object.keys(dependencies)) {
+        deps.add(name);
+      }
+    }
+    if (devDependencies) {
+      for (const name of Object.keys(devDependencies)) {
+        deps.add(name);
+      }
+    }
+
+    return {
+      packageJson: {
+        name: typeof record.name === 'string' ? record.name : undefined,
+        dependencies,
+        devDependencies,
+      },
+      packageDependencies: deps,
+    };
+  } catch {
+    return { packageDependencies: deps };
+  }
+}
+
+function extractStringMap(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const result: Record<string, string> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof val === 'string') {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function isBinaryBuffer(buf: Buffer): boolean {
+  const len = Math.min(buf.length, BINARY_CHECK_BYTES);
+  return buf.subarray(0, len).includes(0);
+}
+
+function createWalkedFile(params: {
+  absolutePath: string;
+  relativePath: string;
+  fileName: string;
+  sizeBytes: number;
+  content: string;
+  isGitIgnored: boolean;
+}): WalkedFile {
+  const extension = path.extname(params.fileName).toLowerCase();
+  return {
+    absolutePath: params.absolutePath,
+    relativePath: params.relativePath,
+    fileName: params.fileName,
+    extension,
+    content: params.content,
+    lines: params.content.split(/\r?\n/),
+    sizeBytes: params.sizeBytes,
+    isEnvFile: isActiveEnvFileName(params.fileName),
+    isGitIgnored: params.isGitIgnored,
+  };
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  const runners: Promise<void>[] = [];
+
+  for (let i = 0; i < workerCount; i++) {
+    runners.push(
+      (async () => {
+        while (nextIndex < items.length) {
+          const currentIndex = nextIndex++;
+          await worker(items[currentIndex]);
+        }
+      })()
+    );
+  }
+
+  await Promise.all(runners);
+}
+
+/**
+ * Walk a workspace directory asynchronously, skipping vendor/build dirs, lockfiles,
+ * binaries, files > 500KB, and `.gitignore` entries — while ALWAYS inspecting `.env*`
+ * files and annotating `isEnvFile` and `isGitIgnored`.
+ */
+export async function walkWorkspace(
+  workspaceRoot: string,
+  options: WalkOptions = {}
+): Promise<WalkWorkspaceResult> {
+  const resolvedRoot = path.resolve(workspaceRoot);
+  const maxFileSizeBytes = options.maxFileSizeBytes ?? MAX_FILE_SIZE_BYTES;
+  const skippedDirs = new Set(SKIPPED_DIRECTORIES);
+  if (options.extraIgnoreDirs) {
+    for (const dir of options.extraIgnoreDirs) {
+      skippedDirs.add(dir);
+    }
+  }
+
+  const [{ packageJson, packageDependencies }] = await Promise.all([
+    loadPackageJsonMetadata(resolvedRoot),
+  ]);
+
+  const gitignorePaths: string[] = [];
+  const files: WalkedFile[] = [];
+  let filesSkipped = 0;
+
+  interface PendingFile {
+    readonly absolutePath: string;
+    readonly relativePath: string;
+    readonly fileName: string;
+    readonly isGitIgnored: boolean;
+  }
+
+  const pendingFiles: PendingFile[] = [];
+
+  async function walkDir(
+    dirAbsPath: string,
+    dirRelPath: string,
+    parentMatcher: GitIgnoreMatcher
+  ): Promise<void> {
+    let entries;
+    try {
+      entries = await fs.readdir(dirAbsPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    let matcher = parentMatcher;
+    const hasLocalGitignore = entries.some(
+      (entry) => entry.name === '.gitignore' && entry.isFile()
+    );
+
+    if (hasLocalGitignore) {
+      const gitignoreAbsPath = path.join(dirAbsPath, '.gitignore');
+      const gitignoreRelPath = dirRelPath ? `${dirRelPath}/.gitignore` : '.gitignore';
+      try {
+        const stat = await fs.stat(gitignoreAbsPath);
+        if (stat.size <= maxFileSizeBytes) {
+          const content = await fs.readFile(gitignoreAbsPath, 'utf8');
+          matcher = parentMatcher.extend(content, dirRelPath);
+          gitignorePaths.push(gitignoreRelPath);
+        }
+      } catch {
+        // Ignore unreadable .gitignore
+      }
+    }
+
+    const subdirs: Array<{ abs: string; rel: string }> = [];
+
+    for (const entry of entries) {
+      const name = entry.name;
+      const entryAbs = path.join(dirAbsPath, name);
+      const entryRel = dirRelPath ? `${dirRelPath}/${name}` : name;
+
+      if (entry.isSymbolicLink()) {
+        filesSkipped++;
+        continue;
+      }
+
+      if (entry.isDirectory()) {
+        if (skippedDirs.has(name) || matcher.isIgnored(entryRel, true)) {
+          filesSkipped++;
+          continue;
+        }
+        subdirs.push({ abs: entryAbs, rel: entryRel });
+        continue;
+      }
+
+      if (!entry.isFile()) {
+        continue;
+      }
+
+      if (isLockfile(name)) {
+        filesSkipped++;
+        continue;
+      }
+
+      const ext = path.extname(name).toLowerCase();
+      if (BINARY_EXTENSIONS.has(ext)) {
+        filesSkipped++;
+        continue;
+      }
+
+      const isDotEnv = isDotEnvFileName(name);
+      const isGitIgnored = matcher.isIgnored(entryRel, false);
+
+      // CRITICAL: Respect .gitignore, EXCEPT always inspect .env* files
+      if (isGitIgnored && !isDotEnv) {
+        filesSkipped++;
+        continue;
+      }
+
+      pendingFiles.push({
+        absolutePath: entryAbs,
+        relativePath: entryRel,
+        fileName: name,
+        isGitIgnored,
+      });
+    }
+
+    if (subdirs.length > 0) {
+      await runWithConcurrency(subdirs, 8, async (sub) => {
+        await walkDir(sub.abs, sub.rel, matcher);
+      });
+    }
+  }
+
+  await walkDir(resolvedRoot, '', new GitIgnoreMatcher());
+
+  await runWithConcurrency(pendingFiles, 32, async (candidate) => {
+    try {
+      const stat = await fs.stat(candidate.absolutePath);
+      if (!stat.isFile() || stat.size > maxFileSizeBytes) {
+        filesSkipped++;
+        return;
+      }
+
+      const buf = await fs.readFile(candidate.absolutePath);
+      if (isBinaryBuffer(buf)) {
+        filesSkipped++;
+        return;
+      }
+
+      files.push(
+        createWalkedFile({
+          absolutePath: candidate.absolutePath,
+          relativePath: candidate.relativePath,
+          fileName: candidate.fileName,
+          sizeBytes: stat.size,
+          content: buf.toString('utf8'),
+          isGitIgnored: candidate.isGitIgnored,
+        })
+      );
+    } catch {
+      filesSkipped++;
+    }
+  });
+
+  files.sort((a, b) => (a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0));
+  gitignorePaths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const workspace: WorkspaceContext = {
+    rootPath: resolvedRoot,
+    hasGitignore: gitignorePaths.length > 0,
+    hasRootGitignore: gitignorePaths.includes('.gitignore'),
+    gitignorePaths,
+    packageDependencies,
+    packageJson,
+  };
+
+  return {
+    files,
+    workspace,
+    filesSkipped,
+  };
+}
+
+/**
+ * Infer the nearest workspace root containing `.git`, `.gitignore`, or `package.json`,
+ * falling back to the file's parent directory.
+ */
+export async function inferWorkspaceRoot(filePath: string): Promise<string> {
+  const startDir = path.dirname(path.resolve(filePath));
+  let currentDir = startDir;
+
+  while (true) {
+    const markers = ['.git', '.gitignore', 'package.json'];
+    for (const marker of markers) {
+      try {
+        await fs.access(path.join(currentDir, marker));
+        return currentDir;
+      } catch {
+        // Marker not present at this level
+      }
+    }
+
+    const parent = path.dirname(currentDir);
+    if (parent === currentDir) {
+      return startDir;
+    }
+    currentDir = parent;
+  }
+}
+
+async function loadGitIgnoreChainForFile(
+  workspaceRoot: string,
+  relativeDirPosix: string,
+  maxFileSizeBytes: number
+): Promise<{ matcher: GitIgnoreMatcher; gitignorePaths: string[] }> {
+  let matcher = new GitIgnoreMatcher();
+  const gitignorePaths: string[] = [];
+
+  const dirSegments = relativeDirPosix && relativeDirPosix !== '.'
+    ? relativeDirPosix.split('/').filter(Boolean)
+    : [];
+
+  const dirsToCheck: Array<{ abs: string; rel: string }> = [{ abs: workspaceRoot, rel: '' }];
+  let currentRel = '';
+  let currentAbs = workspaceRoot;
+
+  for (const segment of dirSegments) {
+    currentRel = currentRel ? `${currentRel}/${segment}` : segment;
+    currentAbs = path.join(currentAbs, segment);
+    dirsToCheck.push({ abs: currentAbs, rel: currentRel });
+  }
+
+  for (const dir of dirsToCheck) {
+    const gitignoreAbs = path.join(dir.abs, '.gitignore');
+    try {
+      const stat = await fs.stat(gitignoreAbs);
+      if (stat.isFile() && stat.size <= maxFileSizeBytes) {
+        const content = await fs.readFile(gitignoreAbs, 'utf8');
+        matcher = matcher.extend(content, dir.rel);
+        gitignorePaths.push(dir.rel ? `${dir.rel}/.gitignore` : '.gitignore');
+      }
+    } catch {
+      // No .gitignore at this directory level
+    }
+  }
+
+  return { matcher, gitignorePaths };
+}
+
+/**
+ * Inspect a single file with full workspace `.gitignore` and `package.json` context.
+ */
+export async function readSingleFile(
+  filePath: string,
+  workspaceRoot?: string,
+  options: WalkOptions = {}
+): Promise<ReadSingleFileResult> {
+  const resolvedFile = path.resolve(filePath);
+  const resolvedRoot = workspaceRoot
+    ? path.resolve(workspaceRoot)
+    : await inferWorkspaceRoot(resolvedFile);
+
+  const maxFileSizeBytes = options.maxFileSizeBytes ?? MAX_FILE_SIZE_BYTES;
+  const skippedDirs = new Set(SKIPPED_DIRECTORIES);
+  if (options.extraIgnoreDirs) {
+    for (const dir of options.extraIgnoreDirs) {
+      skippedDirs.add(dir);
+    }
+  }
+
+  const rawRel = path.relative(resolvedRoot, resolvedFile);
+  const isInsideWorkspace =
+    rawRel !== '' && !rawRel.startsWith('..') && !path.isAbsolute(rawRel);
+  const fileName = path.basename(resolvedFile);
+  const relativePath = isInsideWorkspace ? toPosixPath(rawRel) : fileName;
+  const relDirPosix = isInsideWorkspace ? toPosixPath(path.dirname(rawRel)) : '';
+
+  const [{ packageJson, packageDependencies }, gitIgnoreInfo] = await Promise.all([
+    loadPackageJsonMetadata(resolvedRoot),
+    isInsideWorkspace
+      ? loadGitIgnoreChainForFile(resolvedRoot, relDirPosix, maxFileSizeBytes)
+      : loadGitIgnoreChainForFile(resolvedRoot, '', maxFileSizeBytes),
+  ]);
+
+  const workspace: WorkspaceContext = {
+    rootPath: resolvedRoot,
+    hasGitignore: gitIgnoreInfo.gitignorePaths.length > 0,
+    hasRootGitignore: gitIgnoreInfo.gitignorePaths.includes('.gitignore'),
+    gitignorePaths: gitIgnoreInfo.gitignorePaths,
+    packageDependencies,
+    packageJson,
+  };
+
+  // Check if any parent directory inside workspace is in SKIPPED_DIRECTORIES
+  if (isInsideWorkspace) {
+    const pathSegments = relativePath.split('/');
+    for (let i = 0; i < pathSegments.length - 1; i++) {
+      if (skippedDirs.has(pathSegments[i])) {
+        return { file: null, workspace, skippedReason: 'ignored-dir' };
+      }
+    }
+  }
+
+  if (isLockfile(fileName)) {
+    return { file: null, workspace, skippedReason: 'lockfile' };
+  }
+
+  const ext = path.extname(fileName).toLowerCase();
+  if (BINARY_EXTENSIONS.has(ext)) {
+    return { file: null, workspace, skippedReason: 'binary' };
+  }
+
+  const isDotEnv = isDotEnvFileName(fileName);
+  const isGitIgnored = isInsideWorkspace
+    ? gitIgnoreInfo.matcher.isIgnored(relativePath, false)
+    : false;
+
+  if (isGitIgnored && !isDotEnv) {
+    return { file: null, workspace, skippedReason: 'gitignored' };
+  }
+
+  let stat;
+  try {
+    stat = await fs.stat(resolvedFile);
+  } catch {
+    return { file: null, workspace, skippedReason: 'not-found' };
+  }
+
+  if (!stat.isFile()) {
+    return { file: null, workspace, skippedReason: 'not-a-file' };
+  }
+
+  if (stat.size > maxFileSizeBytes) {
+    return { file: null, workspace, skippedReason: 'too-large' };
+  }
+
+  try {
+    const buf = await fs.readFile(resolvedFile);
+    if (isBinaryBuffer(buf)) {
+      return { file: null, workspace, skippedReason: 'binary' };
+    }
+
+    return {
+      file: createWalkedFile({
+        absolutePath: resolvedFile,
+        relativePath,
+        fileName,
+        sizeBytes: stat.size,
+        content: buf.toString('utf8'),
+        isGitIgnored,
+      }),
+      workspace,
+    };
+  } catch {
+    return { file: null, workspace, skippedReason: 'not-found' };
+  }
+}
