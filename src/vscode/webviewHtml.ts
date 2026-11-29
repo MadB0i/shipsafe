@@ -60,65 +60,71 @@ export function buildSidebarCsp(cspSource: string, nonce: string): string {
  */
 const SIDEBAR_STYLE = /* @shipsafe-css */ `
     :root {
-      /* Theme Integration */
-      --bg-sidebar: var(--vscode-sideBar-background, #14161a);
-      --bg-surface: var(--vscode-editor-background, #191c22);
-      --bg-elevated: color-mix(in srgb, var(--bg-surface) 88%, var(--vscode-editor-foreground, #e6edf3) 12%);
-      --bg-code: color-mix(in srgb, var(--bg-surface) 90%, #000000 10%);
-      --ink-primary: var(--vscode-editor-foreground, #e6edf3);
-      --ink-muted: var(--vscode-descriptionForeground, #8b949e);
-      --border-subtle: var(--vscode-panel-border, rgba(255, 255, 255, 0.12));
-      --focus-ring: var(--vscode-focusBorder, #3b82f6);
-      --link-fg: var(--vscode-textLink-foreground, #60a5fa);
+      /* Surface System */
+      --bg-sidebar: var(--vscode-sideBar-background, #0c0c0f);
+      --bg-surface: var(--vscode-editor-background, #111114);
+      --bg-card: #141418;
+      --bg-card: color-mix(in srgb, var(--bg-surface) 85%, white 4%);
+      --bg-card-hover: #19191f;
+      --bg-card-hover: color-mix(in srgb, var(--bg-surface) 82%, white 7%);
+      --bg-code: color-mix(in srgb, var(--bg-surface) 78%, #000000 22%);
+      --bg-ghost: rgba(255, 255, 255, 0.06);
+      --bg-ghost-hover: rgba(255, 255, 255, 0.11);
 
-      /* VS Code Controls */
-      --btn-primary-bg: var(--vscode-button-background, #2563eb);
-      --btn-primary-fg: var(--vscode-button-foreground, #ffffff);
-      --btn-primary-hover: var(--vscode-button-hoverBackground, #1d4ed8);
-      --btn-secondary-bg: var(--vscode-button-secondaryBackground, rgba(255, 255, 255, 0.08));
-      --btn-secondary-fg: var(--vscode-button-secondaryForeground, #e6edf3);
-      --btn-secondary-hover: var(--vscode-button-secondaryHoverBackground, rgba(255, 255, 255, 0.14));
+      /* Typography & Borders */
+      --ink-primary: var(--vscode-editor-foreground, #f4f4f5);
+      --ink-secondary: color-mix(in srgb, var(--ink-primary) 78%, transparent);
+      --ink-muted: var(--vscode-descriptionForeground, #8b8f9a);
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.16);
+      --border-ghost: rgba(255, 255, 255, 0.12);
+      --focus-ring: var(--vscode-focusBorder, #38bdf8);
+      --link-fg: var(--vscode-textLink-foreground, #7dd3fc);
+
+      /* Monochrome Primary CTA */
+      --cta-bg: #f4f4f5;
+      --cta-fg: #09090b;
 
       /* Semantic Accents */
-      --accent-critical: #ef4444;
+      --accent-critical: #f43f5e;
       --accent-high: #f59e0b;
-      --accent-medium: #3b82f6;
-      --accent-safe: #22c55e;
+      --accent-medium: #38bdf8;
+      --accent-safe: #10b981;
 
       /* Active Tone */
       --tone-color: var(--ink-muted);
       --tone-ink: var(--ink-primary);
       --tone-tint: color-mix(in srgb, var(--tone-color) 14%, transparent);
-      --tone-border: color-mix(in srgb, var(--tone-color) 38%, transparent);
+      --tone-border: color-mix(in srgb, var(--tone-color) 36%, transparent);
 
-      /* Typography */
-      --font-ui: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      /* Fonts & Scale */
+      --font-ui: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif);
       --font-mono: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
       --text-xs: 11px;
       --text-sm: 12px;
       --text-base: 13px;
-      --text-lg: 14px;
       --text-score: 24px;
 
-      /* Spacing Scale */
-      --space-1: 4px;
-      --space-2: 8px;
-      --space-3: 12px;
-      --space-4: 16px;
-      --space-5: 20px;
-
-      /* Radius & Elevation */
-      --radius-card: 6px;
+      /* Radius & Motion */
+      --radius-sm: 5px;
+      --radius-card: 8px;
       --radius-pill: 999px;
-
-      /* Motion */
       --dur-fast: 140ms;
       --dur-gauge: 420ms;
       --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     body.vscode-light {
-      --bg-code: color-mix(in srgb, var(--bg-surface) 94%, #000000 6%);
+      --bg-card: color-mix(in srgb, var(--bg-surface) 96%, #000000 4%);
+      --bg-card-hover: color-mix(in srgb, var(--bg-surface) 92%, #000000 8%);
+      --bg-code: color-mix(in srgb, var(--bg-surface) 93%, #000000 7%);
+      --bg-ghost: rgba(0, 0, 0, 0.05);
+      --bg-ghost-hover: rgba(0, 0, 0, 0.09);
+      --border-hairline: rgba(0, 0, 0, 0.1);
+      --border-hover: rgba(0, 0, 0, 0.2);
+      --border-ghost: rgba(0, 0, 0, 0.14);
+      --cta-bg: #18181b;
+      --cta-fg: #fafafa;
     }
 
     *,
@@ -139,7 +145,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       color: var(--ink-primary);
       font-family: var(--font-ui);
       font-size: var(--text-base);
-      line-height: 1.45;
+      line-height: 1.4;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
@@ -159,13 +165,12 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .dashboard {
       width: 100%;
       max-width: 100%;
-      padding: var(--space-3);
+      padding: 10px 12px 16px;
       display: flex;
       flex-direction: column;
-      gap: var(--space-3);
+      gap: 10px;
     }
 
-    /* Focus rings across all interactive controls */
     button:focus-visible {
       outline: 2px solid var(--focus-ring);
       outline-offset: 2px;
@@ -175,20 +180,21 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       outline: none;
     }
 
-    /* Brand Header */
+    /* Top Header Bar */
     .brand-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--space-2);
+      gap: 8px;
       min-width: 0;
     }
 
     .brand-mark {
       display: inline-flex;
       align-items: center;
-      gap: var(--space-2);
+      gap: 6px;
       min-width: 0;
+      flex: 1 1 auto;
     }
 
     .brand-icon {
@@ -198,29 +204,88 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
 
     .brand-name {
       font-size: var(--text-sm);
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       color: var(--ink-primary);
+      flex-shrink: 0;
     }
 
-    .local-pill {
+    .local-tag {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      padding: 1px 5px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-ghost);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .workspace-pill {
+      font-family: var(--font-mono);
       font-size: var(--text-xs);
       color: var(--ink-muted);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-pill);
-      padding: 2px var(--space-2);
-      max-width: 150px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
+    }
+
+    .btn-ghost {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: var(--bg-ghost);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-ghost);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-ui);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      line-height: 1;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-ghost-hover);
+      border-color: var(--border-hover);
+    }
+
+    .btn-ghost:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-ghost:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .btn-rescan {
+      min-height: 26px;
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+    }
+
+    .rescan-icon {
+      flex-shrink: 0;
+    }
+
+    .rescan-icon.is-spinning {
+      animation: shipsafe-spin 0.85s linear infinite;
     }
 
     /* Semantic Tones */
     .tone-critical,
     .sev-critical {
       --tone-color: var(--accent-critical);
-      --tone-ink: color-mix(in srgb, var(--accent-critical) 82%, #ffffff);
+      --tone-ink: #fda4af;
       --tone-tint: color-mix(in srgb, var(--accent-critical) 14%, transparent);
       --tone-border: color-mix(in srgb, var(--accent-critical) 38%, transparent);
     }
@@ -228,7 +293,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .tone-high,
     .sev-high {
       --tone-color: var(--accent-high);
-      --tone-ink: color-mix(in srgb, var(--accent-high) 85%, #ffffff);
+      --tone-ink: #fcd34d;
       --tone-tint: color-mix(in srgb, var(--accent-high) 14%, transparent);
       --tone-border: color-mix(in srgb, var(--accent-high) 38%, transparent);
     }
@@ -236,7 +301,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .tone-medium,
     .sev-medium {
       --tone-color: var(--accent-medium);
-      --tone-ink: color-mix(in srgb, var(--accent-medium) 84%, #ffffff);
+      --tone-ink: #7dd3fc;
       --tone-tint: color-mix(in srgb, var(--accent-medium) 14%, transparent);
       --tone-border: color-mix(in srgb, var(--accent-medium) 38%, transparent);
     }
@@ -244,7 +309,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .tone-safe,
     .sev-safe {
       --tone-color: var(--accent-safe);
-      --tone-ink: color-mix(in srgb, var(--accent-safe) 84%, #ffffff);
+      --tone-ink: #6ee7b7;
       --tone-tint: color-mix(in srgb, var(--accent-safe) 14%, transparent);
       --tone-border: color-mix(in srgb, var(--accent-safe) 38%, transparent);
     }
@@ -253,47 +318,50 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       --tone-color: var(--ink-muted);
       --tone-ink: var(--ink-muted);
       --tone-tint: color-mix(in srgb, var(--ink-muted) 12%, transparent);
-      --tone-border: var(--border-subtle);
+      --tone-border: var(--border-hairline);
     }
 
     body.vscode-light .tone-critical,
     body.vscode-light .sev-critical {
-      --tone-ink: color-mix(in srgb, var(--accent-critical) 78%, #000000);
+      --tone-ink: #be123c;
     }
 
     body.vscode-light .tone-high,
     body.vscode-light .sev-high {
-      --tone-ink: color-mix(in srgb, var(--accent-high) 70%, #000000);
+      --tone-ink: #b45309;
     }
 
     body.vscode-light .tone-medium,
     body.vscode-light .sev-medium {
-      --tone-ink: color-mix(in srgb, var(--accent-medium) 78%, #000000);
+      --tone-ink: #0369a1;
     }
 
     body.vscode-light .tone-safe,
     body.vscode-light .sev-safe {
-      --tone-ink: color-mix(in srgb, var(--accent-safe) 68%, #000000);
+      --tone-ink: #047857;
     }
 
-    /* 1. Top Hero: Launch Readiness Gauge */
+    /* Score HUD Card */
     .hero-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+      position: relative;
+      background:
+        radial-gradient(120% 85% at 50% 0%, color-mix(in srgb, var(--tone-color) 15%, transparent), transparent 70%),
+        var(--bg-card);
+      border: 1px solid var(--border-hairline);
       border-radius: var(--radius-card);
-      padding: var(--space-4) var(--space-3);
+      padding: 12px 14px;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       align-items: center;
-      text-align: center;
-      gap: var(--space-3);
+      gap: 14px;
       min-width: 0;
+      overflow: hidden;
     }
 
     .gauge-wrap {
       position: relative;
-      width: 96px;
-      height: 96px;
+      width: 76px;
+      height: 76px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -301,23 +369,25 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     }
 
     .gauge-svg {
-      width: 96px;
-      height: 96px;
-      transform: rotate(-90deg);
+      width: 76px;
+      height: 76px;
+      transform: rotate(150deg);
     }
 
     .gauge-track {
       fill: none;
-      stroke: var(--border-subtle);
-      stroke-width: 7;
+      stroke: var(--border-hairline);
+      stroke-width: 6;
+      stroke-linecap: round;
     }
 
     .gauge-progress {
       fill: none;
       stroke: var(--tone-color);
-      stroke-width: 7;
+      stroke-width: 6;
       stroke-linecap: round;
-      transition: stroke-dashoffset var(--dur-gauge) var(--ease-out), stroke var(--dur-fast) var(--ease-out);
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tone-color) 45%, transparent));
+      transition: stroke-dashoffset var(--dur-gauge) var(--ease-out), stroke var(--dur-fast) var(--ease-out), stroke-opacity var(--dur-fast) var(--ease-out);
     }
 
     .gauge-center {
@@ -327,7 +397,8 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      line-height: 1.05;
+      padding-top: 2px;
+      line-height: 1;
     }
 
     .gauge-score {
@@ -335,127 +406,174 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       font-variant-numeric: tabular-nums;
       font-size: var(--text-score);
       font-weight: 700;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.04em;
       color: var(--ink-primary);
     }
 
     .gauge-denom {
       font-family: var(--font-mono);
-      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
+      font-size: 10px;
       color: var(--ink-muted);
       margin-top: 2px;
     }
 
     .hero-status {
+      flex: 1 1 auto;
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: var(--space-1);
-      min-width: 0;
-      width: 100%;
+      align-items: flex-start;
+      gap: 7px;
     }
 
     .verdict-pill {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      padding: 3px var(--space-2);
+      gap: 6px;
+      padding: 3px 8px;
       border-radius: var(--radius-pill);
       background: var(--tone-tint);
       border: 1px solid var(--tone-border);
       color: var(--tone-ink);
       font-family: var(--font-mono);
-      font-size: var(--text-xs);
+      font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       max-width: 100%;
+    }
+
+    .verdict-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--tone-color);
+      flex-shrink: 0;
+    }
+
+    .hero-card.tone-critical .verdict-dot {
+      box-shadow: 0 0 6px var(--accent-critical);
+      animation: shipsafe-pulse-dot 1.4s ease-in-out infinite;
+    }
+
+    .severity-bar {
+      width: 100%;
+      height: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--border-hairline);
+      overflow: hidden;
+      display: flex;
+      gap: 1px;
+    }
+
+    .sev-seg {
+      height: 100%;
+      transition: flex-grow var(--dur-gauge) var(--ease-out);
+    }
+
+    .sev-seg-crit {
+      background: var(--accent-critical);
+    }
+
+    .sev-seg-high {
+      background: var(--accent-high);
+    }
+
+    .sev-seg-med {
+      background: var(--accent-medium);
+    }
+
+    .sev-seg-safe {
+      background: var(--accent-safe);
+    }
+
+    .sev-seg-idle {
+      background: var(--border-hover);
     }
 
     .hero-meta {
       margin: 0;
+      font-family: var(--font-mono);
       font-size: var(--text-xs);
       color: var(--ink-muted);
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
 
-    /* Buttons */
-    .btn {
+    @media (max-width: 260px) {
+      .hero-card {
+        flex-direction: column;
+        text-align: center;
+      }
+
+      .hero-status {
+        align-items: center;
+        width: 100%;
+      }
+    }
+
+    /* Primary Action Row */
+    .quick-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .btn-cta-mono {
       appearance: none;
-      border: 1px solid transparent;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 32px;
+      padding: 6px 12px;
       border-radius: var(--radius-card);
+      border: 1px solid transparent;
+      background: var(--cta-bg);
+      color: var(--cta-fg);
       font-family: var(--font-ui);
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: 700;
       line-height: 1.2;
-      min-height: 32px;
-      padding: var(--space-1) var(--space-3);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: var(--space-2);
-      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
-      min-width: 0;
+      white-space: nowrap;
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     }
 
-    .btn:active:not(:disabled) {
+    .btn-cta-mono:hover:not(:disabled) {
+      opacity: 0.9;
+      transform: translateY(-0.5px);
+    }
+
+    .btn-cta-mono:active:not(:disabled) {
       transform: translateY(1px);
     }
 
-    .btn:disabled {
-      opacity: 0.72;
-      cursor: not-allowed;
+    .btn-export {
+      min-height: 32px;
+      padding: 6px 10px;
+      border-radius: var(--radius-card);
     }
 
-    .btn-primary {
-      background: var(--btn-primary-bg);
-      color: var(--btn-primary-fg);
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      background: var(--btn-primary-hover);
-    }
-
-    .btn-secondary {
-      background: var(--btn-secondary-bg);
-      color: var(--btn-secondary-fg);
-      border-color: var(--border-subtle);
-    }
-
-    .btn-secondary:hover:not(:disabled) {
-      background: var(--btn-secondary-hover);
-    }
-
-    .btn-scan {
-      width: 100%;
-    }
-
-    .btn-spinner {
-      width: 13px;
-      height: 13px;
-      border-radius: var(--radius-pill);
-      border: 2px solid color-mix(in srgb, var(--btn-primary-fg) 30%, transparent);
-      border-top-color: var(--btn-primary-fg);
-      animation: shipsafe-spin 0.8s linear infinite;
-      flex-shrink: 0;
-    }
-
-    .btn.is-copied {
-      background: color-mix(in srgb, var(--accent-safe) 20%, var(--bg-surface));
-      color: var(--ink-primary);
+    .btn-cta-mono.is-copied,
+    .btn-ghost.is-copied {
+      background: color-mix(in srgb, var(--accent-safe) 14%, transparent);
+      color: var(--accent-safe);
       border-color: var(--accent-safe);
+      opacity: 1;
     }
 
     /* Error & Scanning Banners */
     .error-banner {
-      background: color-mix(in srgb, var(--accent-critical) 12%, var(--bg-surface));
-      border: 1px solid color-mix(in srgb, var(--accent-critical) 42%, transparent);
+      background: color-mix(in srgb, var(--accent-critical) 12%, var(--bg-card));
+      border: 1px solid color-mix(in srgb, var(--accent-critical) 40%, transparent);
       border-radius: var(--radius-card);
-      padding: var(--space-3);
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: var(--space-1);
+      gap: 4px;
     }
 
     .error-title {
@@ -466,7 +584,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
 
     .error-message {
       margin: 0;
-      font-size: var(--text-sm);
+      font-size: var(--text-xs);
       color: var(--ink-primary);
       overflow-wrap: anywhere;
     }
@@ -474,36 +592,47 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .scanning-strip {
       display: flex;
       align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
       border-radius: var(--radius-card);
       font-size: var(--text-xs);
       color: var(--ink-muted);
     }
 
     .scanning-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: var(--radius-pill);
       background: var(--accent-medium);
       flex-shrink: 0;
-      animation: shipsafe-pulse 1.4s ease-in-out infinite;
+      animation: shipsafe-pulse-dot 1.4s ease-in-out infinite;
     }
 
-    /* 2. Severity Filter Pills & 3. Quick Action Bar */
-    .controls-section {
+    /* Sticky Controls: Filter Pills + Grouping Toggle */
+    .sticky-controls {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      margin: 0 -12px;
+      padding: 6px 12px;
+      background: var(--bg-sidebar);
+      background: color-mix(in srgb, var(--bg-sidebar) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-hairline);
       display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-      min-width: 0;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
     }
 
     .filter-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-1);
+      align-items: center;
+      gap: 4px;
       min-width: 0;
     }
 
@@ -511,12 +640,12 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      min-height: 26px;
-      padding: 3px var(--space-2);
+      gap: 4px;
+      min-height: 24px;
+      padding: 2px 8px;
       border-radius: var(--radius-pill);
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-card);
       color: var(--ink-muted);
       font-family: var(--font-ui);
       font-size: var(--text-xs);
@@ -528,13 +657,13 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
 
     .filter-pill:hover {
       color: var(--ink-primary);
-      border-color: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+      border-color: var(--border-hover);
     }
 
     .filter-pill.is-active {
-      background: var(--bg-elevated);
+      background: var(--bg-ghost-hover);
       color: var(--ink-primary);
-      border-color: color-mix(in srgb, var(--ink-primary) 42%, transparent);
+      border-color: color-mix(in srgb, var(--ink-primary) 34%, transparent);
       font-weight: 600;
     }
 
@@ -547,29 +676,47 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     }
 
     .sev-dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: var(--radius-pill);
       background: var(--tone-color);
       flex-shrink: 0;
     }
 
-    .quick-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-      min-width: 0;
+    .view-toggle {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
     }
 
-    .btn-action {
-      flex: 1 1 112px;
-      min-height: 30px;
-      font-size: var(--text-xs);
-      padding: var(--space-1) var(--space-2);
-      white-space: nowrap;
+    .view-pill {
+      appearance: none;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 7px;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
 
-    /* 4. Finding Cards */
+    .view-pill:hover {
+      color: var(--ink-primary);
+    }
+
+    .view-pill.is-active {
+      background: var(--bg-ghost-hover);
+      color: var(--ink-primary);
+    }
+
+    /* Findings List & File Groups */
     .findings-section {
       min-width: 0;
     }
@@ -577,121 +724,225 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
     .findings-list {
       display: flex;
       flex-direction: column;
-      gap: var(--space-2);
+      gap: 6px;
       min-width: 0;
     }
 
-    .finding-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-left: 3px solid var(--tone-color);
-      border-radius: var(--radius-card);
-      padding: var(--space-3);
+    .file-group {
       display: flex;
       flex-direction: column;
-      gap: var(--space-2);
+      gap: 6px;
       min-width: 0;
-      overflow: hidden;
     }
 
-    .finding-head {
+    .file-group-header {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-ghost);
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .file-group-header:hover {
+      background: var(--bg-ghost-hover);
+      border-color: var(--border-hover);
+    }
+
+    .file-group-path {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-group-count {
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .file-group-items {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    /* High-Density Expandable Finding Card */
+    .finding-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-left: 2px solid var(--tone-color);
+      border-radius: var(--radius-card);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .finding-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-hover);
+      border-left-color: var(--tone-color);
+    }
+
+    .card-meta-toggle {
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--space-2);
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+      color: inherit;
       min-width: 0;
     }
 
     .finding-meta-left {
       display: inline-flex;
       align-items: center;
-      gap: var(--space-2);
+      gap: 6px;
       min-width: 0;
       flex-wrap: wrap;
     }
 
-    .severity-badge {
+    .severity-tag {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 2px 7px;
-      border-radius: var(--radius-pill);
-      background: var(--tone-tint);
-      border: 1px solid var(--tone-border);
+      gap: 4px;
       color: var(--tone-ink);
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.04em;
-      text-transform: uppercase;
       flex-shrink: 0;
     }
 
     .rule-id {
       font-family: var(--font-mono);
-      font-size: var(--text-xs);
+      font-size: 10px;
       font-weight: 600;
       color: var(--ink-muted);
-    }
-
-    .tier-badge {
-      font-family: var(--font-mono);
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      padding: 2px 6px;
-      border-radius: var(--radius-pill);
-      border: 1px solid var(--border-subtle);
-      text-transform: uppercase;
       flex-shrink: 0;
     }
 
-    .tier-badge.tier-pro {
+    .tier-pro {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 1px 5px;
+      border-radius: var(--radius-pill);
       color: var(--accent-high);
       background: color-mix(in srgb, var(--accent-high) 12%, transparent);
-      border-color: color-mix(in srgb, var(--accent-high) 34%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent-high) 38%, transparent);
+      flex-shrink: 0;
     }
 
-    .tier-badge.tier-free {
+    .expand-chevron {
+      display: inline-block;
+      font-size: 11px;
+      line-height: 1;
       color: var(--ink-muted);
+      transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+      flex-shrink: 0;
+    }
+
+    .is-expanded .expand-chevron {
+      transform: rotate(90deg);
+      color: var(--ink-primary);
+    }
+
+    .finding-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .finding-title-btn {
+      appearance: none;
+      flex: 1 1 auto;
+      min-width: 0;
       background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0;
+      text-align: left;
+      cursor: pointer;
+      color: inherit;
     }
 
     .finding-title {
       margin: 0;
-      font-size: var(--text-base);
+      font-size: var(--text-sm);
       font-weight: 600;
-      line-height: 1.35;
+      line-height: 1.3;
       color: var(--ink-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .finding-card.is-expanded .finding-title {
+      white-space: normal;
       overflow-wrap: anywhere;
     }
 
-    .finding-message {
-      margin: 0;
-      font-size: var(--text-xs);
-      line-height: 1.4;
-      color: var(--ink-muted);
-      overflow-wrap: anywhere;
+    .btn-copy-fix {
+      min-height: 22px;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      font-size: 10px;
+    }
+
+    /* Row 3: Zero-Gap File Path + Single-Line Code Strip */
+    .finding-loc-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
     }
 
     .file-link {
       appearance: none;
       background: transparent;
-      border: 1px solid transparent;
-      border-radius: var(--radius-card);
-      padding: 3px 4px;
-      margin: 0 -4px;
-      max-width: calc(100% + 8px);
+      border: none;
+      border-radius: 4px;
+      padding: 1px 2px;
+      margin: 0 -2px;
+      max-width: calc(100% + 4px);
       min-width: 0;
-      min-height: 26px;
       display: inline-flex;
       align-items: center;
       color: var(--link-fg);
       font-family: var(--font-mono);
       font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
       text-align: left;
       cursor: pointer;
-      transition: background-color var(--dur-fast) var(--ease-out);
     }
 
     .file-link:hover {
@@ -701,7 +952,7 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
 
     .file-icon {
       flex-shrink: 0;
-      margin-right: 5px;
+      margin-right: 4px;
       opacity: 0.85;
     }
 
@@ -709,8 +960,9 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      flex: 0 100 auto;
+      flex: 0 1 auto;
       min-width: 0;
+      opacity: 0.82;
     }
 
     .file-path-name {
@@ -718,68 +970,145 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       text-overflow: ellipsis;
       white-space: nowrap;
       flex: 0 1 auto;
-      min-width: 64px;
+      min-width: 0;
       font-weight: 600;
     }
 
     .file-path-line {
       flex: 0 0 auto;
+      white-space: nowrap;
       font-weight: 600;
-      opacity: 0.9;
+      opacity: 0.92;
     }
 
-    .code-preview {
+    .code-strip {
       margin: 0;
-      padding: var(--space-2);
+      padding: 4px 7px;
       background: var(--bg-code);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
       font-family: var(--font-mono);
       font-size: var(--text-xs);
-      line-height: 1.45;
-      color: var(--ink-primary);
-      overflow-x: auto;
+      line-height: 1.35;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       max-width: 100%;
-      white-space: pre;
     }
 
-    .code-preview.is-empty {
+    .finding-card.is-expanded .code-strip {
+      display: none;
+    }
+
+    .code-strip.is-empty,
+    .code-full.is-empty {
       color: var(--ink-muted);
       font-style: italic;
     }
 
-    .finding-actions {
+    .redacted-pill {
+      display: inline-block;
+      padding: 0 4px;
+      margin: 0 1px;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--accent-critical) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent-critical) 38%, transparent);
+      color: var(--tone-ink);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      vertical-align: baseline;
+    }
+
+    /* Expanded Drawer */
+    .finding-drawer {
+      margin-top: 3px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .finding-message {
+      margin: 0;
+      font-size: var(--text-xs);
+      line-height: 1.45;
+      color: var(--ink-primary);
+      overflow-wrap: anywhere;
+    }
+
+    .finding-explanation {
+      margin: 0;
+      font-size: var(--text-xs);
+      line-height: 1.5;
+      color: var(--ink-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .inline-code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: var(--bg-ghost);
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+    }
+
+    .code-full {
+      margin: 0;
+      padding: 7px 9px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      line-height: 1.45;
+      color: var(--ink-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      max-width: 100%;
+    }
+
+    .drawer-actions {
       display: flex;
       align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
     }
 
-    .btn-fix {
-      width: 100%;
-      min-height: 30px;
-      font-size: var(--text-xs);
+    .btn-open-editor {
+      min-height: 24px;
+      padding: 4px 9px;
+      border-radius: var(--radius-sm);
     }
 
-    /* 5. Clean Empty States */
+    /* Clean Empty States */
     .empty-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
       border-radius: var(--radius-card);
-      padding: var(--space-5) var(--space-4);
+      padding: 20px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: var(--space-2);
+      gap: 8px;
     }
 
     .empty-icon-wrap {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 48px;
-      height: 48px;
+      width: 44px;
+      height: 44px;
       border-radius: var(--radius-pill);
-      background: color-mix(in srgb, var(--ink-muted) 10%, transparent);
+      background: var(--bg-ghost);
       color: var(--ink-muted);
     }
 
@@ -796,17 +1125,22 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
 
     .empty-title {
       margin: 0;
-      font-size: var(--text-lg);
+      font-size: var(--text-base);
       font-weight: 600;
       color: var(--ink-primary);
     }
 
     .empty-copy {
       margin: 0;
-      font-size: var(--text-sm);
+      font-size: var(--text-xs);
       color: var(--ink-muted);
-      max-width: 28ch;
+      max-width: 30ch;
       overflow-wrap: anywhere;
+    }
+
+    .btn-reset-filter {
+      min-height: 28px;
+      padding: 5px 11px;
     }
 
     @keyframes shipsafe-spin {
@@ -823,6 +1157,17 @@ const SIDEBAR_STYLE = /* @shipsafe-css */ `
       50% {
         transform: scale(1.06);
         opacity: 1;
+      }
+    }
+
+    @keyframes shipsafe-pulse-dot {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.45;
+        transform: scale(0.82);
       }
     }
 
@@ -844,7 +1189,7 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
 
     <header class="brand-header">
       <div class="brand-mark">
-        <svg class="brand-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+        <svg class="brand-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
           <path
             d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
             stroke="currentColor"
@@ -861,22 +1206,42 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
           />
         </svg>
         <span class="brand-name">ShipSafe</span>
+        <span class="local-tag">LOCAL</span>
+        <span class="workspace-pill" id="workspace-pill">100% Local</span>
       </div>
-      <span class="local-pill" id="workspace-pill">100% Local</span>
+      <button type="button" class="btn-ghost btn-rescan" id="scan-btn" aria-busy="false">
+        <svg class="rescan-icon" id="scan-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+          <path
+            d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.75h-2.75"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span id="scan-btn-label">Rescan</span>
+      </button>
     </header>
 
     <section class="hero-card tone-neutral" id="hero-card" aria-label="Launch Readiness Score">
       <div class="gauge-wrap">
-        <svg class="gauge-svg" id="gauge-svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Launch Readiness Score">
-          <circle class="gauge-track" cx="48" cy="48" r="40" />
+        <svg class="gauge-svg" id="gauge-svg" viewBox="0 0 76 76" width="76" height="76" role="img" aria-label="Launch Readiness Score">
+          <circle
+            class="gauge-track"
+            cx="38"
+            cy="38"
+            r="30"
+            stroke-dasharray="125.664 188.496"
+          />
           <circle
             class="gauge-progress"
             id="gauge-progress"
-            cx="48"
-            cy="48"
-            r="40"
-            stroke-dasharray="251.33"
-            stroke-dashoffset="251.33"
+            cx="38"
+            cy="38"
+            r="30"
+            stroke-dasharray="125.664 188.496"
+            stroke-dashoffset="125.664"
+            stroke-opacity="0"
           />
         </svg>
         <div class="gauge-center" aria-hidden="true">
@@ -886,15 +1251,25 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
       </div>
 
       <div class="hero-status">
-        <span class="verdict-pill" id="verdict-pill">READY TO SCAN</span>
-        <p class="hero-meta" id="hero-meta">Run a local scan to compute your Launch Readiness Score.</p>
+        <span class="verdict-pill" id="verdict-pill">
+          <span class="verdict-dot" aria-hidden="true"></span>
+          <span id="verdict-label">READY TO SCAN</span>
+        </span>
+        <div class="severity-bar" id="severity-bar" aria-hidden="true">
+          <span class="sev-seg sev-seg-crit" id="seg-crit" hidden></span>
+          <span class="sev-seg sev-seg-high" id="seg-high" hidden></span>
+          <span class="sev-seg sev-seg-med" id="seg-med" hidden></span>
+          <span class="sev-seg sev-seg-safe" id="seg-safe" hidden></span>
+          <span class="sev-seg sev-seg-idle" id="seg-idle"></span>
+        </div>
+        <p class="hero-meta" id="hero-meta">Run a local scan · 0 bytes sent</p>
       </div>
-
-      <button type="button" class="btn btn-primary btn-scan" id="scan-btn" aria-busy="false">
-        <span class="btn-spinner" id="scan-spinner" aria-hidden="true" hidden></span>
-        <span id="scan-btn-label">Scan Workspace</span>
-      </button>
     </section>
+
+    <div class="quick-actions" id="quick-actions" hidden>
+      <button type="button" class="btn-cta-mono" id="copy-all-btn">✦ Copy All AI Fixes</button>
+      <button type="button" class="btn-ghost btn-export" id="export-report-btn">Export .md</button>
+    </div>
 
     <section class="error-banner" id="error-banner" role="alert" hidden>
       <div class="error-title">Scan failed</div>
@@ -903,31 +1278,31 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
 
     <div class="scanning-strip" id="scanning-strip" hidden>
       <span class="scanning-dot" aria-hidden="true"></span>
-      <span>Scanning workspace locally... Zero files leave your machine.</span>
+      <span>Scanning workspace locally... 0 bytes leave your machine.</span>
     </div>
 
-    <section class="controls-section" id="controls-section" aria-label="Filter and batch actions" hidden>
+    <section class="sticky-controls" id="controls-section" aria-label="Filter and view controls" hidden>
       <div class="filter-bar" id="filter-bar" role="group" aria-label="Filter findings by severity">
         <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">
-          <span class="filter-label">All (0)</span>
+          <span class="filter-label">All 0</span>
         </button>
         <button type="button" class="filter-pill sev-critical" data-filter="critical" aria-pressed="false">
           <span class="sev-dot" aria-hidden="true"></span>
-          <span class="filter-label">Critical (0)</span>
+          <span class="filter-label">Crit 0</span>
         </button>
         <button type="button" class="filter-pill sev-high" data-filter="high" aria-pressed="false">
           <span class="sev-dot" aria-hidden="true"></span>
-          <span class="filter-label">High (0)</span>
+          <span class="filter-label">High 0</span>
         </button>
         <button type="button" class="filter-pill sev-medium" data-filter="medium" aria-pressed="false">
           <span class="sev-dot" aria-hidden="true"></span>
-          <span class="filter-label">Medium (0)</span>
+          <span class="filter-label">Med 0</span>
         </button>
       </div>
 
-      <div class="quick-actions" id="quick-actions">
-        <button type="button" class="btn btn-secondary btn-action" id="copy-all-btn">Copy All AI Fixes</button>
-        <button type="button" class="btn btn-secondary btn-action" id="export-report-btn">Export Report</button>
+      <div class="view-toggle" id="view-toggle" role="group" aria-label="Group findings view">
+        <button type="button" class="view-pill is-active" data-view="list" aria-pressed="true">List</button>
+        <button type="button" class="view-pill" data-view="by-file" aria-pressed="false">By File</button>
       </div>
     </section>
 
@@ -938,12 +1313,12 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
     <section class="empty-card" id="filter-empty-state" hidden>
       <p class="empty-title" id="filter-empty-title">No matching findings</p>
       <p class="empty-copy">Adjust the severity filter to view remaining findings.</p>
-      <button type="button" class="btn btn-secondary" id="reset-filter-btn">Show all findings</button>
+      <button type="button" class="btn-ghost btn-reset-filter" id="reset-filter-btn">Show all findings</button>
     </section>
 
     <section class="empty-card state-idle" id="empty-idle" aria-label="Ready to scan">
       <div class="empty-icon-wrap" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
           <path
             d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
             stroke="currentColor"
@@ -956,12 +1331,12 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
         </svg>
       </div>
       <h2 class="empty-title">Local Launch Audit</h2>
-      <p class="empty-copy">Run a local scan to compute your Launch Readiness Score.</p>
+      <p class="empty-copy">Click Rescan to compute your Launch Readiness Score locally.</p>
     </section>
 
     <section class="empty-card state-scanning" id="empty-scanning" aria-label="Scanning workspace" hidden>
       <div class="empty-icon-wrap shield-pulse" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="30" height="30" fill="none">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none">
           <path
             d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
             stroke="currentColor"
@@ -979,12 +1354,12 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
         </svg>
       </div>
       <h2 class="empty-title">Scanning workspace</h2>
-      <p class="empty-copy">Scanning workspace locally... Zero files leave your machine.</p>
+      <p class="empty-copy">Auditing locally... 0 bytes leave your machine.</p>
     </section>
 
     <section class="empty-card state-safe" id="empty-safe" aria-label="All clear" hidden>
       <div class="empty-icon-wrap safe-shield-wrap" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="32" height="32" fill="none">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
           <path
             d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
             fill="currentColor"
@@ -1004,7 +1379,7 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
         </svg>
       </div>
       <h2 class="empty-title">All clear — Ready to ship</h2>
-      <p class="empty-copy">100% local scan • 0 issues found</p>
+      <p class="empty-copy">100% local scan · 0 issues detected</p>
     </section>
   </main>
 `;
@@ -1013,10 +1388,12 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
     (function () {
       'use strict';
 
-      var GAUGE_CIRCUMFERENCE = 2 * Math.PI * 40;
+      var GAUGE_ARC_LEN = 125.664;
       var COPIED_RESET_MS = 2000;
       var VALID_FILTERS = { all: true, critical: true, high: true, medium: true };
+      var VALID_VIEWS = { list: true, 'by-file': true };
       var SVG_NS = 'http://www.w3.org/2000/svg';
+      var REDACTED_TOKENS = ['***REDACTED_DISCORD_TOKEN***', '***REDACTED***', '[REDACTED_PRIVATE_KEY]'];
 
       var vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
       function byId(id) { return document.getElementById(id); }
@@ -1027,16 +1404,22 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       var gaugeSvgEl = byId('gauge-svg');
       var gaugeProgressEl = byId('gauge-progress');
       var gaugeScoreEl = byId('gauge-score');
-      var verdictPillEl = byId('verdict-pill');
+      var verdictLabelEl = byId('verdict-label');
+      var segCritEl = byId('seg-crit');
+      var segHighEl = byId('seg-high');
+      var segMedEl = byId('seg-med');
+      var segSafeEl = byId('seg-safe');
+      var segIdleEl = byId('seg-idle');
       var heroMetaEl = byId('hero-meta');
       var scanBtnEl = byId('scan-btn');
-      var scanSpinnerEl = byId('scan-spinner');
+      var scanIconEl = byId('scan-icon');
       var scanBtnLabelEl = byId('scan-btn-label');
       var errorBannerEl = byId('error-banner');
       var errorMessageEl = byId('error-message');
       var scanningStripEl = byId('scanning-strip');
       var controlsSectionEl = byId('controls-section');
       var filterBarEl = byId('filter-bar');
+      var viewToggleEl = byId('view-toggle');
       var quickActionsEl = byId('quick-actions');
       var copyAllBtnEl = byId('copy-all-btn');
       var exportReportBtnEl = byId('export-report-btn');
@@ -1049,10 +1432,14 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       var emptyScanningEl = byId('empty-scanning');
       var emptySafeEl = byId('empty-safe');
 
-      var activeFilter = restoreFilterState();
+      var restoredUi = restoreUiState();
+      var activeFilter = restoredUi.activeFilter;
+      var activeView = restoredUi.viewMode;
       var currentState = createDefaultState();
       var findingsById = new Map();
       var fixButtonsByFindingId = new Map();
+      var expandedFindingIds = new Set();
+      var collapsedGroupKeys = new Set();
       var singleCopiedTimers = new Map();
       var singleCopiedUntil = new Map();
       var copyAllTimer = null;
@@ -1079,27 +1466,41 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         return typeof value === 'string' && Object.prototype.hasOwnProperty.call(VALID_FILTERS, value);
       }
 
-      function restoreFilterState() {
+      function isValidView(value) {
+        return typeof value === 'string' && Object.prototype.hasOwnProperty.call(VALID_VIEWS, value);
+      }
+
+      function restoreUiState() {
+        var result = { activeFilter: 'all', viewMode: 'list' };
         if (!vscode || typeof vscode.getState !== 'function') {
-          return 'all';
+          return result;
         }
         try {
           var saved = vscode.getState();
-          if (saved && typeof saved === 'object' && isValidFilter(saved.activeFilter)) {
-            return saved.activeFilter;
+          if (saved && typeof saved === 'object') {
+            if (isValidFilter(saved.activeFilter)) {
+              result.activeFilter = saved.activeFilter;
+            }
+            if (isValidView(saved.viewMode)) {
+              result.viewMode = saved.viewMode;
+            }
           }
         } catch (_err) {
           // Ignore malformed persisted state.
         }
-        return 'all';
+        return result;
       }
 
-      function persistFilterState(nextFilter) {
+      function persistUiState() {
         if (!vscode || typeof vscode.setState !== 'function') {
           return;
         }
         try {
-          vscode.setState({ activeFilter: nextFilter });
+          var nextState = { activeFilter: activeFilter };
+          if (activeView !== 'list') {
+            nextState.viewMode = activeView;
+          }
+          vscode.setState(nextState);
         } catch (_err) {
           // Ignore persistence failures inside restricted sandboxes.
         }
@@ -1135,6 +1536,77 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         el.classList.add('tone-' + tone);
       }
 
+      function appendText(parent, text) {
+        if (!text) {
+          return;
+        }
+        if (typeof document.createTextNode === 'function') {
+          parent.appendChild(document.createTextNode(text));
+        } else {
+          var span = document.createElement('span');
+          span.textContent = text;
+          parent.appendChild(span);
+        }
+      }
+
+      function renderSnippetWithRedactedPills(container, text) {
+        var cursor = 0;
+        while (cursor < text.length) {
+          var bestIdx = -1;
+          var bestToken = '';
+          for (var i = 0; i < REDACTED_TOKENS.length; i++) {
+            var idx = text.indexOf(REDACTED_TOKENS[i], cursor);
+            if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+              bestIdx = idx;
+              bestToken = REDACTED_TOKENS[i];
+            }
+          }
+          if (bestIdx === -1) {
+            appendText(container, text.slice(cursor));
+            break;
+          }
+          if (bestIdx > cursor) {
+            appendText(container, text.slice(cursor, bestIdx));
+          }
+          var pill = document.createElement('span');
+          pill.className = 'redacted-pill';
+          pill.textContent = 'REDACTED';
+          pill.title = bestToken;
+          container.appendChild(pill);
+          cursor = bestIdx + bestToken.length;
+        }
+      }
+
+      function renderTextWithInlineCode(container, text) {
+        var backtick = String.fromCharCode(96);
+        var cursor = 0;
+        while (cursor < text.length) {
+          var openIdx = text.indexOf(backtick, cursor);
+          if (openIdx === -1) {
+            appendText(container, text.slice(cursor));
+            break;
+          }
+          var closeIdx = text.indexOf(backtick, openIdx + 1);
+          if (closeIdx === -1) {
+            appendText(container, text.slice(cursor));
+            break;
+          }
+          if (openIdx > cursor) {
+            appendText(container, text.slice(cursor, openIdx));
+          }
+          var codeText = text.slice(openIdx + 1, closeIdx);
+          if (codeText.length > 0) {
+            var codeEl = document.createElement('code');
+            codeEl.className = 'inline-code';
+            codeEl.textContent = codeText;
+            container.appendChild(codeEl);
+          } else {
+            appendText(container, backtick + backtick);
+          }
+          cursor = closeIdx + 1;
+        }
+      }
+
       function splitRelativePath(relativePath) {
         var text = typeof relativePath === 'string' && relativePath.length > 0 ? relativePath : 'unknown';
         var sepIndex = Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'));
@@ -1154,8 +1626,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         var svg = document.createElementNS(SVG_NS, 'svg');
         svg.setAttribute('class', 'file-icon');
         svg.setAttribute('viewBox', '0 0 16 16');
-        svg.setAttribute('width', '13');
-        svg.setAttribute('height', '13');
+        svg.setAttribute('width', '12');
+        svg.setAttribute('height', '12');
         svg.setAttribute('fill', 'none');
         svg.setAttribute('aria-hidden', 'true');
 
@@ -1176,93 +1648,45 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         return svg;
       }
 
-      function renderHero(state) {
-        var isScanning = state.status === 'scanning';
-        var hasCompletedScan = typeof state.scannedAt === 'string' && state.scannedAt.length > 0;
-        var hasFindings = state.findings.length > 0;
-
-        if (workspacePillEl) {
-          workspacePillEl.textContent = state.workspaceName ? state.workspaceName + ' • Local' : '100% Local';
-          workspacePillEl.title = state.workspaceName ? state.workspaceName + ' (100% local)' : '100% Local';
-        }
-
-        if (scanBtnEl && scanSpinnerEl && scanBtnLabelEl) {
-          scanBtnEl.disabled = isScanning;
-          scanBtnEl.setAttribute('aria-busy', isScanning ? 'true' : 'false');
-          scanSpinnerEl.hidden = !isScanning;
-          scanBtnLabelEl.textContent = isScanning ? 'Scanning...' : 'Scan Workspace';
-        }
-
-        if (state.status === 'ready' || (isScanning && (hasCompletedScan || hasFindings))) {
-          var rawScore = state.score && typeof state.score.score === 'number' ? state.score.score : 0;
-          var score = Math.max(0, Math.min(100, Math.round(rawScore)));
-          var verdict = getVerdict(score);
-          var dashOffset = GAUGE_CIRCUMFERENCE * (1 - score / 100);
-
-          setToneClass(heroCardEl, verdict.tone);
-          if (gaugeProgressEl) {
-            gaugeProgressEl.setAttribute('stroke-dasharray', GAUGE_CIRCUMFERENCE.toFixed(2));
-            gaugeProgressEl.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
-          }
-          if (gaugeScoreEl) {
-            gaugeScoreEl.textContent = String(score);
-          }
-          if (verdictPillEl) {
-            verdictPillEl.textContent = verdict.label;
-          }
-          if (gaugeSvgEl) {
-            gaugeSvgEl.setAttribute('aria-label', 'Launch Readiness Score ' + score + ' out of 100: ' + verdict.label);
-          }
-          if (heroMetaEl) {
-            var count = Number.isFinite(state.filesScanned) ? state.filesScanned : 0;
-            var duration = Number.isFinite(state.durationMs) ? Math.max(0, Math.round(state.durationMs)) : 0;
-            var fileNoun = count === 1 ? 'file' : 'files';
-            heroMetaEl.textContent = count + ' ' + fileNoun + ' scanned • ' + duration + 'ms';
-          }
+      function setSegmentFlex(el, count) {
+        if (!el) {
           return;
         }
+        if (count > 0) {
+          el.hidden = false;
+          if (el.style) {
+            el.style.flexGrow = String(count);
+          }
+        } else {
+          el.hidden = true;
+          if (el.style) {
+            el.style.flexGrow = '0';
+          }
+        }
+      }
 
-        if (state.status === 'error') {
-          setToneClass(heroCardEl, 'critical');
-          if (gaugeProgressEl) {
-            gaugeProgressEl.setAttribute('stroke-dashoffset', GAUGE_CIRCUMFERENCE.toFixed(2));
-          }
-          if (gaugeScoreEl) {
-            gaugeScoreEl.textContent = '!';
-          }
-          if (verdictPillEl) {
-            verdictPillEl.textContent = 'SCAN ERROR';
-          }
-          if (gaugeSvgEl) {
-            gaugeSvgEl.setAttribute('aria-label', 'Workspace scan failed');
-          }
-          if (heroMetaEl) {
-            heroMetaEl.textContent = 'Fix the issue below and scan again.';
-          }
+      function renderSeverityBar(mode, counts) {
+        if (mode === 'findings') {
+          setSegmentFlex(segCritEl, counts.critical);
+          setSegmentFlex(segHighEl, counts.high);
+          setSegmentFlex(segMedEl, counts.medium);
+          setSegmentFlex(segSafeEl, 0);
+          setSegmentFlex(segIdleEl, 0);
           return;
         }
-
-        setToneClass(heroCardEl, 'neutral');
-        if (gaugeProgressEl) {
-          gaugeProgressEl.setAttribute('stroke-dashoffset', GAUGE_CIRCUMFERENCE.toFixed(2));
+        if (mode === 'safe') {
+          setSegmentFlex(segCritEl, 0);
+          setSegmentFlex(segHighEl, 0);
+          setSegmentFlex(segMedEl, 0);
+          setSegmentFlex(segSafeEl, 1);
+          setSegmentFlex(segIdleEl, 0);
+          return;
         }
-        if (gaugeScoreEl) {
-          gaugeScoreEl.textContent = '--';
-        }
-        if (verdictPillEl) {
-          verdictPillEl.textContent = isScanning ? 'SCANNING' : 'READY TO SCAN';
-        }
-        if (gaugeSvgEl) {
-          gaugeSvgEl.setAttribute(
-            'aria-label',
-            isScanning ? 'Scanning workspace locally' : 'Launch Readiness Score not scanned yet'
-          );
-        }
-        if (heroMetaEl) {
-          heroMetaEl.textContent = isScanning
-            ? 'Scanning workspace locally...'
-            : 'Run a local scan to compute your Launch Readiness Score.';
-        }
+        setSegmentFlex(segCritEl, 0);
+        setSegmentFlex(segHighEl, 0);
+        setSegmentFlex(segMedEl, 0);
+        setSegmentFlex(segSafeEl, 0);
+        setSegmentFlex(segIdleEl, 1);
       }
 
       function computeSeverityCounts(findings) {
@@ -1280,93 +1704,258 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         return counts;
       }
 
-      function renderControls(state) {
+      function renderHero(state) {
+        var isScanning = state.status === 'scanning';
+        var hasCompletedScan = typeof state.scannedAt === 'string' && state.scannedAt.length > 0;
         var hasFindings = state.findings.length > 0;
-        if (controlsSectionEl) {
-          controlsSectionEl.hidden = !hasFindings;
+
+        if (workspacePillEl) {
+          workspacePillEl.textContent = state.workspaceName ? state.workspaceName : '100% Local';
+          workspacePillEl.title = state.workspaceName ? state.workspaceName + ' (100% local)' : '100% Local';
         }
-        if (quickActionsEl) {
-          quickActionsEl.hidden = !hasFindings;
+
+        if (scanBtnEl && scanBtnLabelEl) {
+          scanBtnEl.disabled = isScanning;
+          scanBtnEl.setAttribute('aria-busy', isScanning ? 'true' : 'false');
+          if (scanIconEl) {
+            scanIconEl.classList.toggle('is-spinning', isScanning);
+          }
+          scanBtnLabelEl.textContent = isScanning ? 'Scanning...' : 'Rescan';
         }
-        if (!hasFindings || !filterBarEl) {
+
+        if (state.status === 'ready' || (isScanning && (hasCompletedScan || hasFindings))) {
+          var rawScore = state.score && typeof state.score.score === 'number' ? state.score.score : 0;
+          var score = Math.max(0, Math.min(100, Math.round(rawScore)));
+          var verdict = getVerdict(score);
+          var arcFraction = Math.max(0.08, score / 100);
+          var dashOffset = GAUGE_ARC_LEN * (1 - arcFraction);
+
+          setToneClass(heroCardEl, verdict.tone);
+          if (gaugeProgressEl) {
+            gaugeProgressEl.setAttribute('stroke-dasharray', GAUGE_ARC_LEN.toFixed(3) + ' 188.496');
+            gaugeProgressEl.setAttribute('stroke-dashoffset', dashOffset.toFixed(3));
+            gaugeProgressEl.setAttribute('stroke-opacity', '1');
+          }
+          if (gaugeScoreEl) {
+            gaugeScoreEl.textContent = String(score);
+          }
+          if (verdictLabelEl) {
+            verdictLabelEl.textContent = verdict.label;
+          }
+          if (gaugeSvgEl) {
+            gaugeSvgEl.setAttribute('aria-label', 'Launch Readiness Score ' + score + ' out of 100: ' + verdict.label);
+          }
+
+          var counts = computeSeverityCounts(state.findings);
+          if (counts.all > 0) {
+            renderSeverityBar('findings', counts);
+          } else {
+            renderSeverityBar('safe', counts);
+          }
+
+          if (heroMetaEl) {
+            var count = Number.isFinite(state.filesScanned) ? state.filesScanned : 0;
+            var duration = Number.isFinite(state.durationMs) ? Math.max(0, Math.round(state.durationMs)) : 0;
+            var fileNoun = count === 1 ? 'file' : 'files';
+            heroMetaEl.textContent = count + ' ' + fileNoun + ' \u00b7 ' + duration + 'ms \u00b7 0 bytes sent';
+          }
           return;
         }
 
-        var counts = computeSeverityCounts(state.findings);
-        var labels = {
-          all: 'All (' + counts.all + ')',
-          critical: 'Critical (' + counts.critical + ')',
-          high: 'High (' + counts.high + ')',
-          medium: 'Medium (' + counts.medium + ')',
-        };
+        renderSeverityBar('idle', { all: 0, critical: 0, high: 0, medium: 0 });
 
-        var buttons = filterBarEl.querySelectorAll('button[data-filter]');
-        for (var i = 0; i < buttons.length; i++) {
-          var btn = buttons[i];
-          var filterKey = btn.getAttribute('data-filter');
-          var isSelected = filterKey === activeFilter;
-          btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-          btn.classList.toggle('is-active', isSelected);
-          var labelEl = btn.querySelector('.filter-label');
-          if (labelEl && filterKey && Object.prototype.hasOwnProperty.call(labels, filterKey)) {
-            labelEl.textContent = labels[filterKey];
+        if (state.status === 'error') {
+          setToneClass(heroCardEl, 'critical');
+          if (gaugeProgressEl) {
+            gaugeProgressEl.setAttribute('stroke-dashoffset', GAUGE_ARC_LEN.toFixed(3));
+            gaugeProgressEl.setAttribute('stroke-opacity', '0');
+          }
+          if (gaugeScoreEl) {
+            gaugeScoreEl.textContent = '!';
+          }
+          if (verdictLabelEl) {
+            verdictLabelEl.textContent = 'SCAN ERROR';
+          }
+          if (gaugeSvgEl) {
+            gaugeSvgEl.setAttribute('aria-label', 'Workspace scan failed');
+          }
+          if (heroMetaEl) {
+            heroMetaEl.textContent = 'Fix the issue below and rescan.';
+          }
+          return;
+        }
+
+        setToneClass(heroCardEl, 'neutral');
+        if (gaugeProgressEl) {
+          gaugeProgressEl.setAttribute('stroke-dashoffset', GAUGE_ARC_LEN.toFixed(3));
+          gaugeProgressEl.setAttribute('stroke-opacity', '0');
+        }
+        if (gaugeScoreEl) {
+          gaugeScoreEl.textContent = '--';
+        }
+        if (verdictLabelEl) {
+          verdictLabelEl.textContent = isScanning ? 'SCANNING' : 'READY TO SCAN';
+        }
+        if (gaugeSvgEl) {
+          gaugeSvgEl.setAttribute(
+            'aria-label',
+            isScanning ? 'Scanning workspace locally' : 'Launch Readiness Score not scanned yet'
+          );
+        }
+        if (heroMetaEl) {
+          heroMetaEl.textContent = isScanning
+            ? 'Scanning locally \u00b7 0 bytes sent'
+            : 'Run a local scan \u00b7 0 bytes sent';
+        }
+      }
+
+      function renderControls(state) {
+        var hasFindings = state.findings.length > 0;
+        if (quickActionsEl) {
+          quickActionsEl.hidden = !hasFindings;
+        }
+        if (controlsSectionEl) {
+          controlsSectionEl.hidden = !hasFindings;
+        }
+        if (!hasFindings) {
+          return;
+        }
+
+        if (filterBarEl) {
+          var counts = computeSeverityCounts(state.findings);
+          var labels = {
+            all: 'All ' + counts.all,
+            critical: 'Crit ' + counts.critical,
+            high: 'High ' + counts.high,
+            medium: 'Med ' + counts.medium,
+          };
+
+          var filterBtns = filterBarEl.querySelectorAll('button[data-filter]');
+          for (var i = 0; i < filterBtns.length; i++) {
+            var btn = filterBtns[i];
+            var filterKey = btn.getAttribute('data-filter');
+            var isSelected = filterKey === activeFilter;
+            btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            btn.classList.toggle('is-active', isSelected);
+            var labelEl = btn.querySelector('.filter-label');
+            if (labelEl && filterKey && Object.prototype.hasOwnProperty.call(labels, filterKey)) {
+              labelEl.textContent = labels[filterKey];
+            }
           }
         }
+
+        if (viewToggleEl) {
+          var viewBtns = viewToggleEl.querySelectorAll('button[data-view]');
+          for (var j = 0; j < viewBtns.length; j++) {
+            var vBtn = viewBtns[j];
+            var viewKey = vBtn.getAttribute('data-view');
+            var isViewActive = viewKey === activeView;
+            vBtn.setAttribute('aria-pressed', isViewActive ? 'true' : 'false');
+            vBtn.classList.toggle('is-active', isViewActive);
+          }
+        }
+      }
+
+      function shortSeverityLabel(sev) {
+        if (sev === 'critical') {
+          return 'CRIT';
+        }
+        if (sev === 'high') {
+          return 'HIGH';
+        }
+        return 'MED';
       }
 
       function createFindingCard(item) {
         var sev = item.severity === 'critical' || item.severity === 'high' ? item.severity : 'medium';
         var findingId = typeof item.id === 'string' ? item.id : String(item.id || '');
+        var isExpanded = expandedFindingIds.has(findingId);
+
         var card = document.createElement('article');
-        card.className = 'finding-card sev-' + sev;
+        card.className = 'finding-card sev-' + sev + (isExpanded ? ' is-expanded' : '');
         card.setAttribute('data-finding-id', findingId);
 
-        var head = document.createElement('div');
-        head.className = 'finding-head';
+        /* Row 1: Meta row (toggle) */
+        var metaBtn = document.createElement('button');
+        metaBtn.type = 'button';
+        metaBtn.className = 'card-meta-toggle';
+        metaBtn.setAttribute('data-action', 'toggle-finding');
+        metaBtn.setAttribute('data-finding-id', findingId);
+        metaBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
-        var metaLeft = document.createElement('div');
+        var metaLeft = document.createElement('span');
         metaLeft.className = 'finding-meta-left';
 
-        var sevBadge = document.createElement('span');
-        sevBadge.className = 'severity-badge sev-' + sev;
+        var sevTag = document.createElement('span');
+        sevTag.className = 'severity-tag sev-' + sev;
 
         var sevDot = document.createElement('span');
         sevDot.className = 'sev-dot';
         sevDot.setAttribute('aria-hidden', 'true');
 
         var sevText = document.createElement('span');
-        sevText.textContent = sev.toUpperCase();
+        sevText.textContent = shortSeverityLabel(sev);
 
-        sevBadge.appendChild(sevDot);
-        sevBadge.appendChild(sevText);
+        sevTag.appendChild(sevDot);
+        sevTag.appendChild(sevText);
 
         var ruleIdEl = document.createElement('span');
         ruleIdEl.className = 'rule-id';
         ruleIdEl.textContent = item.ruleId || 'RULE';
 
-        metaLeft.appendChild(sevBadge);
+        metaLeft.appendChild(sevTag);
         metaLeft.appendChild(ruleIdEl);
 
-        var tierBadge = document.createElement('span');
-        var isPro = item.tier === 'pro';
-        tierBadge.className = 'tier-badge ' + (isPro ? 'tier-pro' : 'tier-free');
-        tierBadge.textContent = isPro ? 'PRO' : 'FREE';
+        if (item.tier === 'pro') {
+          var proBadge = document.createElement('span');
+          proBadge.className = 'tier-pro';
+          proBadge.textContent = 'PRO';
+          metaLeft.appendChild(proBadge);
+        }
 
-        head.appendChild(metaLeft);
-        head.appendChild(tierBadge);
-        card.appendChild(head);
+        var chevronEl = document.createElement('span');
+        chevronEl.className = 'expand-chevron';
+        chevronEl.setAttribute('aria-hidden', 'true');
+        chevronEl.textContent = '\u25b8';
+
+        metaBtn.appendChild(metaLeft);
+        metaBtn.appendChild(chevronEl);
+        card.appendChild(metaBtn);
+
+        /* Row 2: Title + Inline Copy Fix */
+        var titleRow = document.createElement('div');
+        titleRow.className = 'finding-title-row';
+
+        var titleBtn = document.createElement('button');
+        titleBtn.type = 'button';
+        titleBtn.className = 'finding-title-btn';
+        titleBtn.setAttribute('data-action', 'toggle-finding');
+        titleBtn.setAttribute('data-finding-id', findingId);
+        titleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
         var titleEl = document.createElement('h3');
         titleEl.className = 'finding-title';
         titleEl.textContent = item.title || 'Security finding';
-        card.appendChild(titleEl);
+        titleBtn.appendChild(titleEl);
 
-        if (item.message && item.message !== item.title) {
-          var messageEl = document.createElement('p');
-          messageEl.className = 'finding-message';
-          messageEl.textContent = item.message;
-          card.appendChild(messageEl);
-        }
+        var fixBtn = document.createElement('button');
+        fixBtn.type = 'button';
+        fixBtn.className = 'btn-ghost btn-copy-fix';
+        fixBtn.setAttribute('data-action', 'copy-fix');
+        fixBtn.setAttribute('data-finding-id', findingId);
+
+        var isCopied = (singleCopiedUntil.get(findingId) || 0) > Date.now();
+        fixBtn.classList.toggle('is-copied', isCopied);
+        fixBtn.textContent = isCopied ? '\u2713 Copied' : '\u2726 Copy Fix';
+
+        fixButtonsByFindingId.set(findingId, fixBtn);
+        titleRow.appendChild(titleBtn);
+        titleRow.appendChild(fixBtn);
+        card.appendChild(titleRow);
+
+        /* Row 3: File Path + Single-Line Code Strip */
+        var locRow = document.createElement('div');
+        locRow.className = 'finding-loc-row';
 
         var lineNumber = Number.isFinite(item.line) ? Math.max(1, Math.floor(item.line)) : 1;
         var pathParts = splitRelativePath(item.relativePath || item.filePath);
@@ -1399,34 +1988,129 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         lineSpan.textContent = ':' + lineNumber;
         fileBtn.appendChild(lineSpan);
 
-        card.appendChild(fileBtn);
+        locRow.appendChild(fileBtn);
 
-        var preEl = document.createElement('pre');
-        var snippetText = typeof item.snippet === 'string' ? item.snippet : '';
-        preEl.className = snippetText.trim().length > 0 ? 'code-preview' : 'code-preview is-empty';
-        var codeEl = document.createElement('code');
-        codeEl.textContent = snippetText.trim().length > 0 ? snippetText : '(empty line)';
-        preEl.appendChild(codeEl);
-        card.appendChild(preEl);
+        var rawSnippet = typeof item.snippet === 'string' ? item.snippet : '';
+        var trimmedSnippet = rawSnippet.trim();
+        var stripEl = document.createElement('pre');
+        stripEl.className = trimmedSnippet.length > 0 ? 'code-strip' : 'code-strip is-empty';
+        var stripCodeEl = document.createElement('code');
+        if (trimmedSnippet.length > 0) {
+          renderSnippetWithRedactedPills(stripCodeEl, trimmedSnippet.replace(/\s+/g, ' '));
+        } else {
+          stripCodeEl.textContent = '(empty line)';
+        }
+        stripEl.appendChild(stripCodeEl);
+        locRow.appendChild(stripEl);
+        card.appendChild(locRow);
 
-        var actionsEl = document.createElement('div');
-        actionsEl.className = 'finding-actions';
+        /* Expanded Drawer */
+        var drawerEl = document.createElement('div');
+        drawerEl.className = 'finding-drawer';
+        drawerEl.hidden = !isExpanded;
 
-        var fixBtn = document.createElement('button');
-        fixBtn.type = 'button';
-        fixBtn.className = 'btn btn-primary btn-fix';
-        fixBtn.setAttribute('data-action', 'copy-fix');
-        fixBtn.setAttribute('data-finding-id', findingId);
+        if (item.message && item.message !== item.title) {
+          var messageEl = document.createElement('p');
+          messageEl.className = 'finding-message';
+          renderTextWithInlineCode(messageEl, item.message);
+          drawerEl.appendChild(messageEl);
+        }
 
-        var isCopied = (singleCopiedUntil.get(findingId) || 0) > Date.now();
-        fixBtn.classList.toggle('is-copied', isCopied);
-        fixBtn.textContent = isCopied ? 'Copied \u2713' : 'Copy AI Fix Prompt';
+        if (item.explanation) {
+          var explanationEl = document.createElement('p');
+          explanationEl.className = 'finding-explanation';
+          renderTextWithInlineCode(explanationEl, item.explanation);
+          drawerEl.appendChild(explanationEl);
+        }
 
-        fixButtonsByFindingId.set(findingId, fixBtn);
-        actionsEl.appendChild(fixBtn);
-        card.appendChild(actionsEl);
+        var fullPreEl = document.createElement('pre');
+        fullPreEl.className = trimmedSnippet.length > 0 ? 'code-full' : 'code-full is-empty';
+        var fullCodeEl = document.createElement('code');
+        if (trimmedSnippet.length > 0) {
+          renderSnippetWithRedactedPills(fullCodeEl, rawSnippet);
+        } else {
+          fullCodeEl.textContent = '(empty line)';
+        }
+        fullPreEl.appendChild(fullCodeEl);
+        drawerEl.appendChild(fullPreEl);
 
+        var drawerActionsEl = document.createElement('div');
+        drawerActionsEl.className = 'drawer-actions';
+        var openEditorBtn = document.createElement('button');
+        openEditorBtn.type = 'button';
+        openEditorBtn.className = 'btn-ghost btn-open-editor';
+        openEditorBtn.setAttribute('data-action', 'open-finding');
+        openEditorBtn.setAttribute('data-finding-id', findingId);
+        openEditorBtn.textContent = 'Open in Editor';
+        drawerActionsEl.appendChild(openEditorBtn);
+        drawerEl.appendChild(drawerActionsEl);
+
+        card.appendChild(drawerEl);
         return card;
+      }
+
+      function renderGroupedFindings(filtered) {
+        var fragment = document.createDocumentFragment();
+        var groupOrder = [];
+        var groupsByKey = new Map();
+
+        for (var i = 0; i < filtered.length; i++) {
+          var item = filtered[i];
+          var groupKey = item.relativePath || item.filePath || 'unknown';
+          if (!groupsByKey.has(groupKey)) {
+            groupsByKey.set(groupKey, []);
+            groupOrder.push(groupKey);
+          }
+          groupsByKey.get(groupKey).push(item);
+        }
+
+        for (var g = 0; g < groupOrder.length; g++) {
+          var key = groupOrder[g];
+          var groupItems = groupsByKey.get(key);
+          var isGroupCollapsed = collapsedGroupKeys.has(key);
+
+          var groupSection = document.createElement('div');
+          groupSection.className = 'file-group' + (isGroupCollapsed ? '' : ' is-expanded');
+
+          var headerBtn = document.createElement('button');
+          headerBtn.type = 'button';
+          headerBtn.className = 'file-group-header';
+          headerBtn.setAttribute('data-action', 'toggle-group');
+          headerBtn.setAttribute('data-group-key', key);
+          headerBtn.setAttribute('aria-expanded', isGroupCollapsed ? 'false' : 'true');
+
+          var chevron = document.createElement('span');
+          chevron.className = 'expand-chevron';
+          chevron.setAttribute('aria-hidden', 'true');
+          chevron.textContent = '\u25b8';
+
+          var pathSpan = document.createElement('span');
+          pathSpan.className = 'file-group-path';
+          pathSpan.textContent = key;
+
+          var countSpan = document.createElement('span');
+          countSpan.className = 'file-group-count';
+          countSpan.textContent = '(' + groupItems.length + ')';
+
+          headerBtn.appendChild(chevron);
+          headerBtn.appendChild(createFileIconSvg());
+          headerBtn.appendChild(pathSpan);
+          headerBtn.appendChild(countSpan);
+          groupSection.appendChild(headerBtn);
+
+          var itemsWrap = document.createElement('div');
+          itemsWrap.className = 'file-group-items';
+          itemsWrap.hidden = isGroupCollapsed;
+
+          for (var k = 0; k < groupItems.length; k++) {
+            itemsWrap.appendChild(createFindingCard(groupItems[k]));
+          }
+
+          groupSection.appendChild(itemsWrap);
+          fragment.appendChild(groupSection);
+        }
+
+        return fragment;
       }
 
       function renderBody(state) {
@@ -1501,11 +2185,15 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
 
         if (findingsListEl) {
           fixButtonsByFindingId.clear();
-          var fragment = document.createDocumentFragment();
-          for (var j = 0; j < filtered.length; j++) {
-            fragment.appendChild(createFindingCard(filtered[j]));
+          if (activeView === 'by-file') {
+            findingsListEl.replaceChildren(renderGroupedFindings(filtered));
+          } else {
+            var fragment = document.createDocumentFragment();
+            for (var j = 0; j < filtered.length; j++) {
+              fragment.appendChild(createFindingCard(filtered[j]));
+            }
+            findingsListEl.replaceChildren(fragment);
           }
-          findingsListEl.replaceChildren(fragment);
         }
 
         if (findingsSectionEl) {
@@ -1531,7 +2219,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
 
         var btn = fixButtonsByFindingId.get(findingId);
         if (btn) {
-          btn.textContent = 'Copied \u2713';
+          btn.textContent = '\u2713 Copied';
           btn.classList.add('is-copied');
         }
 
@@ -1540,7 +2228,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           singleCopiedUntil.delete(findingId);
           var targetBtn = fixButtonsByFindingId.get(findingId);
           if (targetBtn) {
-            targetBtn.textContent = 'Copy AI Fix Prompt';
+            targetBtn.textContent = '\u2726 Copy Fix';
             targetBtn.classList.remove('is-copied');
           }
         }, COPIED_RESET_MS);
@@ -1556,7 +2244,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         }
 
         if (copyAllBtnEl) {
-          copyAllBtnEl.textContent = 'Copied \u2713';
+          copyAllBtnEl.textContent = '\u2713 Copied Prompt';
           copyAllBtnEl.classList.add('is-copied');
         }
 
@@ -1564,7 +2252,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           copyAllTimer = null;
           copyAllUntil = 0;
           if (copyAllBtnEl) {
-            copyAllBtnEl.textContent = 'Copy All AI Fixes';
+            copyAllBtnEl.textContent = '\u2726 Copy All AI Fixes';
             copyAllBtnEl.classList.remove('is-copied');
           }
         }, COPIED_RESET_MS);
@@ -1608,10 +2296,64 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           return;
         }
         activeFilter = nextFilter;
-        persistFilterState(activeFilter);
+        persistUiState();
         renderControls(currentState);
         renderBody(currentState);
         announceStatus('Showing ' + (activeFilter === 'all' ? 'all' : activeFilter) + ' findings.');
+      }
+
+      function applyView(nextView) {
+        if (!isValidView(nextView) || nextView === activeView) {
+          return;
+        }
+        activeView = nextView;
+        persistUiState();
+        renderControls(currentState);
+        renderBody(currentState);
+        announceStatus(activeView === 'by-file' ? 'Grouped findings by file.' : 'Showing flat findings list.');
+      }
+
+      function toggleFindingExpanded(findingId, buttonEl) {
+        var card = buttonEl ? buttonEl.closest('.finding-card') : null;
+        var nextExpanded = !expandedFindingIds.has(findingId);
+        if (nextExpanded) {
+          expandedFindingIds.add(findingId);
+        } else {
+          expandedFindingIds.delete(findingId);
+        }
+
+        if (card) {
+          card.classList.toggle('is-expanded', nextExpanded);
+          var toggleBtns = card.querySelectorAll('button[data-action="toggle-finding"]');
+          for (var i = 0; i < toggleBtns.length; i++) {
+            toggleBtns[i].setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+          }
+          var drawer = card.querySelector('.finding-drawer');
+          if (drawer) {
+            drawer.hidden = !nextExpanded;
+          }
+        }
+      }
+
+      function toggleGroupExpanded(groupKey, headerBtn) {
+        var groupEl = headerBtn ? headerBtn.closest('.file-group') : null;
+        var nextCollapsed = !collapsedGroupKeys.has(groupKey);
+        if (nextCollapsed) {
+          collapsedGroupKeys.add(groupKey);
+        } else {
+          collapsedGroupKeys.delete(groupKey);
+        }
+
+        if (headerBtn) {
+          headerBtn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        }
+        if (groupEl) {
+          groupEl.classList.toggle('is-expanded', !nextCollapsed);
+          var itemsWrap = groupEl.querySelector('.file-group-items');
+          if (itemsWrap) {
+            itemsWrap.hidden = nextCollapsed;
+          }
+        }
       }
 
       function closestButton(eventTarget, selector) {
@@ -1648,6 +2390,19 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         });
       }
 
+      if (viewToggleEl) {
+        viewToggleEl.addEventListener('click', function (event) {
+          var button = closestButton(event.target, 'button[data-view]');
+          if (!button) {
+            return;
+          }
+          var nextView = button.getAttribute('data-view');
+          if (nextView) {
+            applyView(nextView);
+          }
+        });
+      }
+
       if (resetFilterBtnEl) {
         resetFilterBtnEl.addEventListener('click', function () {
           applyFilter('all');
@@ -1679,10 +2434,29 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
             return;
           }
           var action = button.getAttribute('data-action');
+
+          if (action === 'toggle-group') {
+            var groupKey = button.getAttribute('data-group-key');
+            if (groupKey) {
+              toggleGroupExpanded(groupKey, button);
+            }
+            return;
+          }
+
           var findingId = button.getAttribute('data-finding-id');
           if (!findingId) {
             return;
           }
+
+          if (action === 'toggle-finding') {
+            toggleFindingExpanded(findingId, button);
+            return;
+          }
+
+          if (event && typeof event.stopPropagation === 'function') {
+            event.stopPropagation();
+          }
+
           var item = findingsById.get(findingId);
           if (!item) {
             return;
@@ -1733,7 +2507,7 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           renderAll();
 
           if (copyAllUntil > Date.now() && copyAllBtnEl) {
-            copyAllBtnEl.textContent = 'Copied \u2713';
+            copyAllBtnEl.textContent = '\u2713 Copied Prompt';
             copyAllBtnEl.classList.add('is-copied');
           }
 

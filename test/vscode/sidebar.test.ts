@@ -180,17 +180,25 @@ class MockDomNode {
     this.listeners.set(type, list);
   }
 
-  dispatchEvent(event: { type: string; target?: unknown }): void {
+  dispatchEvent(event: { type: string; target?: unknown }): { stopPropagationCalled: boolean } {
     const target = event.target ?? this;
-    const evt = { ...event, target };
+    let propagationStopped = false;
+    const evt = {
+      ...event,
+      target,
+      stopPropagation() {
+        propagationStopped = true;
+      },
+    };
     let cursor: MockDomNode | null = this;
-    while (cursor) {
+    while (cursor && !propagationStopped) {
       const list = cursor.listeners.get(event.type) ?? [];
       for (const listener of list) {
         listener(evt);
       }
       cursor = cursor.parentElement;
     }
+    return { stopPropagationCalled: propagationStopped };
   }
 
   matchesSelector(selector: string): boolean {
@@ -310,6 +318,11 @@ function createWebviewDomHarness(html: string) {
     },
     createElementNS(ns: string, tag: string) {
       return new MockDomElement(tag.toLowerCase(), ns);
+    },
+    createTextNode(text: string) {
+      const node = new MockDomNode('#text');
+      node.textContent = text;
+      return node;
     },
     createDocumentFragment() {
       return new MockDomElement('#fragment');
@@ -691,9 +704,11 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
 
     const xssRelPath = '<script>alert(1)</script>.ts';
     const xssFilePath = `/repo/${xssRelPath}`;
-    const xssSnippet = '"><img src=x onerror=alert(1)>';
+    const xssSnippet = '"><img src=x onerror=alert(1)>***REDACTED_DISCORD_TOKEN***';
     const xssTitle = '"><svg onload=alert(1)>';
     const xssMessage = '<iframe src="javascript:alert(1)">';
+    const xssBacktickPayload = '<img src=x onerror=alert(1)>';
+    const xssExplanation = `XSS explanation \`${xssBacktickPayload}\` and <script>alert(2)</script> \`unclosed`;
 
     const maliciousFinding = {
       id: 'SS-CFG-006:xss:1:1',
@@ -710,7 +725,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       endColumn: 25,
       snippet: xssSnippet,
       message: xssMessage,
-      explanation: 'XSS explanation <script>alert(2)</script>',
+      explanation: xssExplanation,
     };
 
     harness.sendFromExtension({
@@ -733,39 +748,108 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       },
     });
 
+    const assertZeroInjectedElements = (root: MockDomNode): void => {
+      const allElements = collectAllElements(root);
+      for (const el of allElements) {
+        assert.notEqual(el.tagName, 'script', 'Injected <script> tag found');
+        assert.notEqual(el.tagName, 'img', 'Injected <img> tag found');
+        assert.notEqual(el.tagName, 'iframe', 'Injected <iframe> tag found');
+        if (el.tagName === 'svg') {
+          assert.equal(el.getAttribute('class'), 'file-icon', 'Unexpected <svg> element found');
+        }
+        for (const attrName of el.attributes.keys()) {
+          assert.equal(
+            attrName.startsWith('on'),
+            false,
+            `Unexpected event handler attribute "${attrName}" on <${el.tagName}>`
+          );
+        }
+      }
+    };
+
     const findingsListEl = harness.documentObj.getElementById('findings-list');
     assert.ok(findingsListEl);
     const card = findingsListEl.querySelector('article');
     assert.ok(card);
 
     // Inspect every element inside findingsListEl to ensure ZERO injected tags or event handlers
-    const allElements = collectAllElements(findingsListEl);
-    for (const el of allElements) {
-      assert.notEqual(el.tagName, 'script', 'Injected <script> tag found');
-      assert.notEqual(el.tagName, 'img', 'Injected <img> tag found');
-      assert.notEqual(el.tagName, 'iframe', 'Injected <iframe> tag found');
-      if (el.tagName === 'svg') {
-        assert.equal(el.getAttribute('class'), 'file-icon', 'Unexpected <svg> element found');
-      }
-      for (const attrName of el.attributes.keys()) {
-        assert.equal(
-          attrName.startsWith('on'),
-          false,
-          `Unexpected event handler attribute "${attrName}" on <${el.tagName}>`
-        );
-      }
-    }
+    assertZeroInjectedElements(findingsListEl);
 
-    // Verify all malicious payloads were preserved verbatim as inert text
+    // Verify all malicious payloads were preserved verbatim as inert text (with redacted pill for token)
     const cardText = card.textContent;
     assert.ok(cardText.includes(xssTitle));
     assert.ok(cardText.includes(xssMessage));
     assert.ok(cardText.includes(xssRelPath));
-    assert.ok(cardText.includes(xssSnippet));
+    assert.ok(cardText.includes('"><img src=x onerror=alert(1)>'));
+    assert.equal(card.querySelectorAll('.redacted-pill').length, 2);
+    assert.ok(cardText.includes(xssBacktickPayload));
+
+    // Verify backticked XSS inside explanation rendered strictly as inert <code class="inline-code"> textContent
+    const drawer = card.querySelector('.finding-drawer');
+    assert.ok(drawer);
+    assert.equal(drawer.hidden, true);
+    const inlineCodeNodes = drawer.querySelectorAll('.inline-code');
+    assert.equal(inlineCodeNodes.length, 1);
+    assert.equal(inlineCodeNodes[0].textContent, xssBacktickPayload);
+    assert.ok(drawer.textContent.includes('<script>alert(2)</script>'));
+    assert.ok(drawer.textContent.includes('`unclosed'));
 
     // Verify workspaceName payload is textContent only
     const wsPill = harness.documentObj.getElementById('workspace-pill');
     assert.ok(wsPill?.textContent.includes('<script>alert("ws")</script>'));
+
+    // Verify stopPropagation behavior: card action buttons (open-finding, copy-fix) call stopPropagation
+    // and never toggle the drawer, whereas toggle-finding does not call stopPropagation and toggles drawer
+    const metaToggleBtn = card.querySelector('button[data-action="toggle-finding"]');
+    assert.ok(metaToggleBtn);
+    assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
+
+    const openBtn = findingsListEl.querySelector('button[data-action="open-finding"]');
+    assert.ok(openBtn);
+    const fileNameSpan = openBtn.querySelector('.file-path-name');
+    assert.ok(fileNameSpan);
+    const openDispatch = fileNameSpan.dispatchEvent({ type: 'click', target: fileNameSpan });
+    assert.equal(openDispatch.stopPropagationCalled, true);
+    assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(drawer.hidden, true);
+
+    const copyBtn = findingsListEl.querySelector('button[data-action="copy-fix"]');
+    assert.ok(copyBtn);
+    const copyDispatch = copyBtn.dispatchEvent({ type: 'click', target: copyBtn });
+    assert.equal(copyDispatch.stopPropagationCalled, true);
+    assert.equal(copyBtn.textContent, '✓ Copied');
+    assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(drawer.hidden, true);
+
+    const toggleDispatch = metaToggleBtn.dispatchEvent({ type: 'click', target: metaToggleBtn });
+    assert.equal(toggleDispatch.stopPropagationCalled, false);
+    assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(drawer.hidden, false);
+    assertZeroInjectedElements(findingsListEl);
+
+    const drawerOpenBtn = drawer.querySelector('button[data-action="open-finding"]');
+    assert.ok(drawerOpenBtn);
+    const drawerOpenDispatch = drawerOpenBtn.dispatchEvent({ type: 'click', target: drawerOpenBtn });
+    assert.equal(drawerOpenDispatch.stopPropagationCalled, true);
+    assert.equal(drawer.hidden, false);
+
+    // Verify By File group header XSS (<script>alert(1)</script>.ts) renders strictly as inert text
+    const byFileBtn = harness.bodyEl.querySelector('button[data-view="by-file"]');
+    assert.ok(byFileBtn);
+    byFileBtn.dispatchEvent({ type: 'click', target: byFileBtn });
+    assertZeroInjectedElements(findingsListEl);
+
+    const xssGroupHeader = findingsListEl.querySelector('button[data-action="toggle-group"]');
+    assert.ok(xssGroupHeader);
+    const xssGroupPath = xssGroupHeader.querySelector('.file-group-path');
+    assert.equal(xssGroupPath?.textContent, xssRelPath);
+    assert.equal(xssGroupHeader.getAttribute('aria-expanded'), 'true');
+    xssGroupHeader.dispatchEvent({ type: 'click', target: xssGroupHeader });
+    assert.equal(xssGroupHeader.getAttribute('aria-expanded'), 'false');
+
+    const listViewBtn = harness.bodyEl.querySelector('button[data-view="list"]');
+    assert.ok(listViewBtn);
+    listViewBtn.dispatchEvent({ type: 'click', target: listViewBtn });
 
     // Verify interactive controls emit typed messages & filter state persists
     const critPill = harness.bodyEl.querySelector('button[data-filter="critical"]');
@@ -786,18 +870,12 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     resetBtn.dispatchEvent({ type: 'click', target: resetBtn });
     assert.equal(filterEmpty?.hidden, true);
 
-    const openBtn = findingsListEl.querySelector('button[data-action="open-finding"]');
-    assert.ok(openBtn);
-    openBtn.dispatchEvent({ type: 'click', target: openBtn });
-
-    const copyBtn = findingsListEl.querySelector('button[data-action="copy-fix"]');
-    assert.ok(copyBtn);
-    copyBtn.dispatchEvent({ type: 'click', target: copyBtn });
-    assert.equal(copyBtn.textContent, 'Copied ✓');
-
     const copyAllBtn = harness.documentObj.getElementById('copy-all-btn');
     assert.ok(copyAllBtn);
+    assert.ok(html.includes('--cta-bg: #f4f4f5;'));
+    assert.ok(html.includes('--cta-fg: #09090b;'));
     copyAllBtn.dispatchEvent({ type: 'click', target: copyAllBtn });
+    assert.equal(copyAllBtn.textContent, '✓ Copied Prompt');
 
     const exportBtn = harness.documentObj.getElementById('export-report-btn');
     assert.ok(exportBtn);
@@ -815,9 +893,132 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
         endColumn: 25,
       },
       { type: 'copyFixPrompt', findingId: maliciousFinding.id },
+      {
+        type: 'openFinding',
+        findingId: maliciousFinding.id,
+        filePath: xssFilePath,
+        line: 7,
+        column: 3,
+        endLine: 7,
+        endColumn: 25,
+      },
       { type: 'copyAllFixPrompts' },
       { type: 'exportReport' },
     ]);
+  });
+
+  it('renders 0/100 minimum danger arc, zero-gap :line path, redacted pills, inline code drawer, and By File grouping', () => {
+    const nonce = generateNonce();
+    const html = buildSidebarWebviewHtml({ cspSource: 'vscode-webview://hud' }, nonce);
+    const harness = createWebviewDomHarness(html);
+
+    harness.sendFromExtension({
+      type: 'state',
+      payload: {
+        status: 'ready',
+        workspaceName: 'demo-app',
+        filesScanned: 10,
+        durationMs: 9,
+        scannedAt: '2026-11-29T10:00:00Z',
+        score: {
+          score: 0,
+          criticalCount: 5,
+          highCount: 0,
+          mediumCount: 0,
+          totalFindings: 2,
+          penaltyPoints: 100,
+        },
+        findings: [
+          {
+            id: 'SS-SEC-001:src/app/api/checkout/route.ts:14:5',
+            ruleId: 'SS-SEC-001',
+            title: 'Hardcoded OpenAI Key',
+            severity: 'critical',
+            category: 'secrets',
+            tier: 'free',
+            filePath: '/repo/src/app/api/checkout/route.ts',
+            relativePath: 'src/app/api/checkout/route.ts',
+            line: 14,
+            column: 5,
+            endLine: 14,
+            endColumn: 40,
+            snippet: 'const k = "sk-proj-***REDACTED***";',
+            message: 'Key exposed in client bundle.',
+            explanation: 'Move secret to `process.env.OPENAI_API_KEY` on the server.',
+          },
+          {
+            id: 'SS-SEC-009:src/app/api/checkout/route.ts:22:1',
+            ruleId: 'SS-SEC-009',
+            title: 'Private Key Block',
+            severity: 'critical',
+            category: 'secrets',
+            tier: 'pro',
+            filePath: '/repo/src/app/api/checkout/route.ts',
+            relativePath: 'src/app/api/checkout/route.ts',
+            line: 22,
+            column: 1,
+            endLine: 22,
+            endColumn: 30,
+            snippet: 'const pem = "[REDACTED_PRIVATE_KEY]";',
+            message: 'Private key checked into repository.',
+            explanation: 'Load key from `process.env.PRIVATE_KEY`.',
+          },
+        ],
+      },
+    });
+
+    // 1. 0/100 gauge uses minimum 8% visible danger arc (125.664 * 0.92 = 115.611)
+    const gaugeProgress = harness.documentObj.getElementById('gauge-progress');
+    assert.equal(gaugeProgress?.getAttribute('stroke-dashoffset'), '115.611');
+    assert.equal(gaugeProgress?.getAttribute('stroke-opacity'), '1');
+    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'DO NOT SHIP');
+    assert.equal(harness.documentObj.getElementById('hero-meta')?.textContent, '10 files · 9ms · 0 bytes sent');
+
+    // 2. Zero-gap :line rendering, redacted pills, and PRO-only tier badge
+    const findingsList = harness.documentObj.getElementById('findings-list');
+    assert.ok(findingsList);
+    const cards = findingsList.querySelectorAll('article');
+    assert.equal(cards.length, 2);
+    const firstFileBtn = cards[0].querySelector('button[data-action="open-finding"]');
+    assert.equal(firstFileBtn?.textContent, 'src/app/api/checkout/route.ts:14');
+    assert.equal(cards[0].querySelectorAll('.tier-pro').length, 0);
+    assert.equal(cards[1].querySelectorAll('.tier-pro').length, 1);
+
+    const redactedPills = cards[0].querySelectorAll('.redacted-pill');
+    assert.ok(redactedPills.length >= 1);
+    assert.equal(redactedPills[0].textContent, 'REDACTED');
+
+    // 3. Expandable drawer & inline-code DOM parser
+    const toggleBtn = cards[0].querySelector('button[data-action="toggle-finding"]');
+    const drawer = cards[0].querySelector('.finding-drawer');
+    assert.ok(toggleBtn);
+    assert.ok(drawer);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(drawer.hidden, true);
+
+    toggleBtn.dispatchEvent({ type: 'click', target: toggleBtn });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(drawer.hidden, false);
+    const inlineCode = drawer.querySelector('.inline-code');
+    assert.equal(inlineCode?.textContent, 'process.env.OPENAI_API_KEY');
+
+    // 4. By File grouping toggle & persistence
+    const byFileBtn = harness.bodyEl.querySelector('button[data-view="by-file"]');
+    assert.ok(byFileBtn);
+    byFileBtn.dispatchEvent({ type: 'click', target: byFileBtn });
+    assert.deepEqual(JSON.parse(JSON.stringify(harness.getPersistedState())), {
+      activeFilter: 'all',
+      viewMode: 'by-file',
+    });
+
+    const groupHeader = findingsList.querySelector('button[data-action="toggle-group"]');
+    assert.ok(groupHeader);
+    assert.equal(groupHeader.getAttribute('aria-expanded'), 'true');
+    assert.ok(groupHeader.textContent.includes('src/app/api/checkout/route.ts'));
+    assert.ok(groupHeader.textContent.includes('(2)'));
+
+    groupHeader.dispatchEvent({ type: 'click', target: groupHeader });
+    assert.equal(groupHeader.getAttribute('aria-expanded'), 'false');
   });
 });
 
