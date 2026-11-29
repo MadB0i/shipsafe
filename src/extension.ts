@@ -1,5 +1,8 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { redactSecrets } from './prompts/fixPromptBuilder';
+import { buildMasterFixPrompt, redactSecrets } from './prompts/fixPromptBuilder';
+import { buildMarkdownReport } from './reports/markdownReport';
+import { ALL_RULES } from './rules';
 import {
   calculateScore,
   deduplicateFindings,
@@ -13,14 +16,32 @@ import {
   ShipSafeCodeActionProvider,
 } from './vscode/codeActions';
 import { DiagnosticsManager } from './vscode/diagnostics';
+import {
+  type OpenFindingPayload,
+  ShipSafeSidebarProvider,
+} from './vscode/sidebarProvider';
 import { SCAN_WORKSPACE_COMMAND, ShipSafeStatusBar } from './vscode/statusBar';
 
 const SCAN_CURRENT_FILE_COMMAND = 'shipsafe.scanCurrentFile';
+const OPEN_DASHBOARD_COMMAND = 'shipsafe.openDashboard';
+const COPY_ALL_FIX_PROMPTS_COMMAND = 'shipsafe.copyAllFixPrompts';
+const EXPORT_REPORT_COMMAND = 'shipsafe.exportReport';
 const SAVE_DEBOUNCE_MS = 300;
 const MAX_OUTPUT_FINDINGS = 200;
 
 interface WorkspaceScanOptions {
   readonly notify: boolean;
+}
+
+interface TrackedScanMetadata {
+  readonly workspaceRoot: string;
+  readonly mode: 'workspace' | 'file';
+  readonly targetFile?: string;
+  readonly filesScanned: number;
+  readonly filesSkipped: number;
+  readonly ruleCount: number;
+  readonly durationMs: number;
+  readonly scannedAt: string;
 }
 
 function toTimerKey(uri: vscode.Uri): string {
@@ -32,6 +53,66 @@ function getLocalWorkspaceFolders(): readonly vscode.WorkspaceFolder[] {
   return (vscode.workspace.workspaceFolders ?? []).filter(
     (folder) => folder.uri.scheme === 'file'
   );
+}
+
+function getWorkspaceDisplayName(
+  folders: readonly vscode.WorkspaceFolder[]
+): string | undefined {
+  if (folders.length === 0) {
+    return undefined;
+  }
+  if (folders.length === 1) {
+    return folders[0].name;
+  }
+  return `${folders[0].name} (+${folders.length - 1})`;
+}
+
+function normalizePathForComparison(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function pathsEqual(leftPath: string, rightPath: string): boolean {
+  return normalizePathForComparison(leftPath) === normalizePathForComparison(rightPath);
+}
+
+function isPathInsideDirectory(targetPath: string, rootDir: string): boolean {
+  const normalizedTarget = normalizePathForComparison(targetPath);
+  const normalizedRoot = normalizePathForComparison(rootDir);
+  if (normalizedTarget === normalizedRoot) {
+    return false;
+  }
+  const rootWithSep = normalizedRoot.endsWith(path.sep)
+    ? normalizedRoot
+    : `${normalizedRoot}${path.sep}`;
+  return normalizedTarget.startsWith(rootWithSep);
+}
+
+function isUnsafeNavigationPath(filePath: string): boolean {
+  const trimmed = filePath.trim();
+  if (!trimmed || filePath.includes('\0') || trimmed !== filePath) {
+    return true;
+  }
+  // Reject UNC/network or extended-length paths (e.g. \\server\share, //server/share, \\?\C:\...).
+  if (/^(?:\\\\|\/\/)/.test(trimmed)) {
+    return true;
+  }
+  // Reject parent-directory traversal segments.
+  if (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(trimmed)) {
+    return true;
+  }
+  // Allow Windows drive letters (e.g. "C:\..." or "C:/...") but reject URI schemes.
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed)) {
+    return false;
+  }
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+}
+
+function toZeroBasedCoord(value: number | undefined, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0, Math.floor(value) - 1);
 }
 
 function mergeWorkspaceResults(
@@ -84,12 +165,13 @@ function isFindingLike(value: unknown): value is Finding {
 
 /**
  * Coordinates ShipSafe scans, debounced save hooks, diagnostics, status bar,
- * output logging, and disposable resource cleanup.
+ * sidebar Webview dashboard, output logging, and disposable resource cleanup.
  */
 class ShipSafeExtensionController implements vscode.Disposable {
   private readonly outputChannel: vscode.OutputChannel;
   private readonly diagnostics: DiagnosticsManager;
   private readonly statusBar: ShipSafeStatusBar;
+  private readonly sidebarProvider: ShipSafeSidebarProvider;
   private readonly pendingSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly fileScanEpochs = new Map<string, number>();
   private readonly completedFileScans = new Map<
@@ -99,12 +181,28 @@ class ShipSafeExtensionController implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private globalEpoch = 0;
   private latestWorkspaceEpoch = 0;
+  private hasCompletedScan = false;
+  private lastScanMetadata: TrackedScanMetadata | undefined;
   private disposed = false;
 
-  constructor() {
+  constructor(extensionUri: vscode.Uri) {
     this.outputChannel = vscode.window.createOutputChannel('ShipSafe');
     this.diagnostics = new DiagnosticsManager();
     this.statusBar = new ShipSafeStatusBar();
+    this.sidebarProvider = new ShipSafeSidebarProvider(extensionUri, {
+      onScanWorkspace: () => this.runWorkspaceScan({ notify: true }),
+      onOpenFinding: (payload) => this.openFinding(payload),
+      onCopyFixPrompt: (findingId) => this.copyFixPromptById(findingId),
+      onCopyAllFixPrompts: () => this.copyAllFixPrompts(),
+      onExportReport: () => this.exportReport(),
+      onHandlerError: (action, err) =>
+        this.logError(`Sidebar action "${action}" failed`, err),
+    });
+
+    const initialWorkspaceName = getWorkspaceDisplayName(getLocalWorkspaceFolders());
+    if (initialWorkspaceName) {
+      this.sidebarProvider.setIdle(initialWorkspaceName);
+    }
 
     const codeActionProvider = new ShipSafeCodeActionProvider(this.diagnostics);
 
@@ -112,6 +210,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
       this.outputChannel,
       this.diagnostics,
       this.statusBar,
+      this.sidebarProvider,
       vscode.languages.registerCodeActionsProvider(
         { scheme: 'file' },
         codeActionProvider,
@@ -126,6 +225,15 @@ class ShipSafeExtensionController implements vscode.Disposable {
       vscode.commands.registerCommand(COPY_FIX_PROMPT_COMMAND, (findingArg?: unknown) =>
         this.copyFixPrompt(findingArg)
       ),
+      vscode.commands.registerCommand(OPEN_DASHBOARD_COMMAND, () =>
+        this.openDashboard()
+      ),
+      vscode.commands.registerCommand(COPY_ALL_FIX_PROMPTS_COMMAND, () =>
+        this.copyAllFixPrompts()
+      ),
+      vscode.commands.registerCommand(EXPORT_REPORT_COMMAND, () =>
+        this.exportReport()
+      ),
       vscode.workspace.onDidSaveTextDocument((document) =>
         this.scheduleDebouncedSaveScan(document)
       ),
@@ -133,6 +241,16 @@ class ShipSafeExtensionController implements vscode.Disposable {
         this.cancelPendingSaveTimer(document.uri)
       )
     );
+
+    if (typeof vscode.window.registerWebviewViewProvider === 'function') {
+      this.disposables.push(
+        vscode.window.registerWebviewViewProvider(
+          ShipSafeSidebarProvider.viewType,
+          this.sidebarProvider,
+          { webviewOptions: { retainContextWhenHidden: true } }
+        )
+      );
+    }
   }
 
   /**
@@ -156,6 +274,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
     const folders = getLocalWorkspaceFolders();
     if (folders.length === 0) {
       this.statusBar.setIdle();
+      this.sidebarProvider.setIdle();
       if (options.notify) {
         void vscode.window.showInformationMessage(
           'ShipSafe: Open a local workspace folder to scan.'
@@ -166,10 +285,12 @@ class ShipSafeExtensionController implements vscode.Disposable {
 
     const scanEpoch = ++this.globalEpoch;
     this.latestWorkspaceEpoch = scanEpoch;
+    const workspaceName = getWorkspaceDisplayName(folders);
 
     this.statusBar.setScanning(
       `Scanning ${folders.length} workspace folder${folders.length === 1 ? '' : 's'}...`
     );
+    this.sidebarProvider.setScanning({ workspaceName });
     this.logLine(
       `Starting workspace scan across ${folders.length} folder(s): ${folders
         .map((f) => f.name)
@@ -199,7 +320,24 @@ class ShipSafeExtensionController implements vscode.Disposable {
         }
       }
 
+      const allFindings = this.diagnostics.getAllFindings();
+      this.hasCompletedScan = true;
+      this.lastScanMetadata = {
+        workspaceRoot: combined.workspaceRoot,
+        mode: 'workspace',
+        filesScanned: combined.filesScanned,
+        filesSkipped: combined.filesSkipped,
+        ruleCount: combined.ruleCount || ALL_RULES.length,
+        durationMs: combined.durationMs,
+        scannedAt: combined.scannedAt || new Date().toISOString(),
+      };
+
       this.statusBar.updateScore(score);
+      this.sidebarProvider.updateFromScan(combined, {
+        workspaceName,
+        findings: allFindings,
+        score,
+      });
       this.logWorkspaceSummary(combined, score);
 
       if (options.notify) {
@@ -216,6 +354,10 @@ class ShipSafeExtensionController implements vscode.Disposable {
         } else {
           this.statusBar.setIdle();
         }
+        this.sidebarProvider.setError(
+          'Workspace scan failed. See the ShipSafe Output channel for details.',
+          workspaceName
+        );
         this.logError('Workspace scan failed', err);
         if (options.notify) {
           void vscode.window.showErrorMessage(
@@ -315,6 +457,37 @@ class ShipSafeExtensionController implements vscode.Disposable {
       const updatedScore = this.diagnostics.applyFileScan(document.uri, result);
       this.statusBar.updateScore(updatedScore);
 
+      const allFindings = this.diagnostics.getAllFindings();
+      const folders = getLocalWorkspaceFolders();
+      const workspaceName = getWorkspaceDisplayName(folders);
+      const effectiveFilesScanned =
+        this.lastScanMetadata && this.lastScanMetadata.filesScanned > 0
+          ? this.lastScanMetadata.filesScanned
+          : result.filesScanned;
+
+      const priorMode = this.lastScanMetadata?.mode;
+      this.hasCompletedScan = true;
+      this.lastScanMetadata = {
+        workspaceRoot: this.lastScanMetadata?.workspaceRoot || result.workspaceRoot,
+        mode: priorMode === 'workspace' ? 'workspace' : 'file',
+        targetFile: priorMode === 'workspace' ? undefined : result.targetFile,
+        filesScanned: effectiveFilesScanned,
+        filesSkipped: this.lastScanMetadata?.filesSkipped ?? result.filesSkipped,
+        ruleCount:
+          result.ruleCount || (this.lastScanMetadata?.ruleCount ?? ALL_RULES.length),
+        durationMs: result.durationMs,
+        scannedAt: result.scannedAt || new Date().toISOString(),
+      };
+
+      this.sidebarProvider.updateFromScan(result, {
+        workspaceName,
+        findings: allFindings,
+        score: updatedScore,
+        filesScanned: effectiveFilesScanned,
+        durationMs: result.durationMs,
+        scannedAt: result.scannedAt,
+      });
+
       const targetLabel = result.targetFile ?? document.fileName;
       if (result.filesSkipped > 0) {
         this.logLine(
@@ -352,6 +525,109 @@ class ShipSafeExtensionController implements vscode.Disposable {
     }
   }
 
+  private async openDashboard(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    if (typeof vscode.commands.executeCommand === 'function') {
+      await vscode.commands.executeCommand('workbench.view.extension.shipsafe');
+    }
+    this.sidebarProvider.reveal(false);
+  }
+
+  private async openFinding(payload: OpenFindingPayload): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    if (isUnsafeNavigationPath(payload.filePath)) {
+      this.logLine(`Rejected unsafe finding navigation target: ${payload.filePath}`);
+      return;
+    }
+
+    const requestedPath = path.resolve(payload.filePath);
+    const knownFinding = this.diagnostics
+      .getAllFindings()
+      .find((finding) => finding.id === payload.findingId);
+
+    if (knownFinding) {
+      if (!pathsEqual(knownFinding.filePath, requestedPath)) {
+        this.logLine(
+          `Rejected mismatched finding navigation target for ${payload.findingId}.`
+        );
+        return;
+      }
+    } else {
+      const folders = getLocalWorkspaceFolders();
+      const insideWorkspace = folders.some((folder) =>
+        isPathInsideDirectory(requestedPath, folder.uri.fsPath)
+      );
+      if (!insideWorkspace) {
+        this.logLine(
+          `Rejected out-of-workspace finding navigation target: ${requestedPath}`
+        );
+        return;
+      }
+    }
+
+    const targetPath = knownFinding
+      ? path.resolve(knownFinding.filePath)
+      : requestedPath;
+    const uri = vscode.Uri.file(targetPath);
+    if (uri.scheme !== 'file') {
+      return;
+    }
+
+    const startLine = toZeroBasedCoord(payload.line, 0);
+    const startCol = toZeroBasedCoord(payload.column, 0);
+    const endLine = Math.max(startLine, toZeroBasedCoord(payload.endLine, startLine));
+    const endColRaw = toZeroBasedCoord(payload.endColumn, startCol);
+    const endCol =
+      endLine === startLine ? Math.max(startCol, endColRaw) : Math.max(0, endColRaw);
+    const range = new vscode.Range(startLine, startCol, endLine, endCol);
+
+    if (
+      typeof vscode.workspace.openTextDocument !== 'function' ||
+      typeof vscode.window.showTextDocument !== 'function'
+    ) {
+      return;
+    }
+
+    const document = await vscode.workspace.openTextDocument(uri);
+    const editor = await vscode.window.showTextDocument(document, {
+      selection: range,
+      preserveFocus: false,
+      preview: false,
+    });
+
+    if (editor && typeof vscode.Selection === 'function') {
+      editor.selection = new vscode.Selection(range.start, range.end);
+    }
+    if (editor && typeof editor.revealRange === 'function') {
+      const revealType = vscode.TextEditorRevealType?.InCenterIfOutsideViewport;
+      editor.revealRange(range, revealType);
+    }
+  }
+
+  private async copyFixPromptById(findingId: string): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    const target = this.diagnostics
+      .getAllFindings()
+      .find((finding) => finding.id === findingId);
+    if (!target) {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: Finding is no longer active. Run a workspace scan to refresh.'
+      );
+      return;
+    }
+
+    await this.copyTargetFindingPrompt(target);
+  }
+
   private async copyFixPrompt(findingArg?: unknown): Promise<void> {
     if (this.disposed) {
       return;
@@ -367,8 +643,13 @@ class ShipSafeExtensionController implements vscode.Disposable {
       return;
     }
 
+    await this.copyTargetFindingPrompt(target);
+  }
+
+  private async copyTargetFindingPrompt(target: Finding): Promise<void> {
     const safePrompt = redactSecrets(target.fixPrompt);
     await vscode.env.clipboard.writeText(safePrompt);
+    this.sidebarProvider.notifyCopied('single', target.id);
 
     this.logLine(
       `Copied AI fix prompt for [${target.ruleId}] (${target.relativePath}:${target.line}).`
@@ -378,7 +659,135 @@ class ShipSafeExtensionController implements vscode.Disposable {
     );
   }
 
+  private async copyAllFixPrompts(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    const folders = getLocalWorkspaceFolders();
+    if (!this.hasCompletedScan && folders.length > 0) {
+      await this.runWorkspaceScan({ notify: false });
+    }
+
+    const scanResult = this.buildCurrentScanResult();
+    if (scanResult.findings.length === 0) {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: No security findings to copy — your workspace is clean.'
+      );
+      return;
+    }
+
+    const masterPrompt = redactSecrets(buildMasterFixPrompt(scanResult));
+    await vscode.env.clipboard.writeText(masterPrompt);
+    this.sidebarProvider.notifyCopied('all');
+
+    const count = scanResult.findings.length;
+    const noun = count === 1 ? 'finding' : 'findings';
+    this.logLine(
+      `Copied combined AI fix prompt covering ${count} ${noun} (secrets redacted).`
+    );
+    void vscode.window.showInformationMessage(
+      `ShipSafe: Copied AI fix prompts for all ${count} ${noun} (secrets redacted).`
+    );
+  }
+
+  private async exportReport(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+
+    const folders = getLocalWorkspaceFolders();
+    if (!this.hasCompletedScan && folders.length > 0) {
+      await this.runWorkspaceScan({ notify: false });
+    }
+
+    const scanResult = this.buildCurrentScanResult();
+    const markdown = redactSecrets(buildMarkdownReport(scanResult));
+
+    if (
+      folders.length > 0 &&
+      typeof vscode.window.showSaveDialog === 'function' &&
+      vscode.workspace.fs &&
+      typeof vscode.workspace.fs.writeFile === 'function'
+    ) {
+      const defaultUri =
+        typeof vscode.Uri.joinPath === 'function'
+          ? vscode.Uri.joinPath(folders[0].uri, 'SHIPSAFE-REPORT.md')
+          : vscode.Uri.file(path.join(folders[0].uri.fsPath, 'SHIPSAFE-REPORT.md'));
+
+      const targetUri = await vscode.window.showSaveDialog({
+        defaultUri,
+        filters: { Markdown: ['md'] },
+        saveLabel: 'Export Security Report',
+      });
+
+      if (!targetUri) {
+        return;
+      }
+
+      await vscode.workspace.fs.writeFile(targetUri, Buffer.from(markdown, 'utf8'));
+
+      if (
+        typeof vscode.workspace.openTextDocument === 'function' &&
+        typeof vscode.window.showTextDocument === 'function'
+      ) {
+        const document = await vscode.workspace.openTextDocument(targetUri);
+        await vscode.window.showTextDocument(document, { preview: false });
+      }
+
+      this.logLine(`Exported Markdown security report to ${targetUri.fsPath}.`);
+      void vscode.window.showInformationMessage(
+        `ShipSafe: Exported Markdown security report to ${path.basename(targetUri.fsPath)}.`
+      );
+      return;
+    }
+
+    if (
+      typeof vscode.workspace.openTextDocument === 'function' &&
+      typeof vscode.window.showTextDocument === 'function'
+    ) {
+      const document = await vscode.workspace.openTextDocument({
+        language: 'markdown',
+        content: markdown,
+      });
+      await vscode.window.showTextDocument(document, { preview: false });
+      this.logLine('Opened untitled Markdown security report.');
+      void vscode.window.showInformationMessage(
+        'ShipSafe: Opened Markdown security report.'
+      );
+    }
+  }
+
+  private buildCurrentScanResult(): ScanResult {
+    const folders = getLocalWorkspaceFolders();
+    const findings = this.diagnostics.getAllFindings();
+    const score = this.diagnostics.getScoreBreakdown();
+    const workspaceRoot =
+      this.lastScanMetadata?.workspaceRoot || folders[0]?.uri.fsPath || '';
+    const mode = this.lastScanMetadata?.mode ?? 'workspace';
+    return {
+      workspaceRoot,
+      mode,
+      ...(mode === 'file' && this.lastScanMetadata?.targetFile
+        ? { targetFile: this.lastScanMetadata.targetFile }
+        : {}),
+      scannedAt: this.lastScanMetadata?.scannedAt || new Date().toISOString(),
+      durationMs: this.lastScanMetadata?.durationMs ?? 0,
+      filesScanned: this.lastScanMetadata?.filesScanned ?? 0,
+      filesSkipped: this.lastScanMetadata?.filesSkipped ?? 0,
+      ruleCount: this.lastScanMetadata?.ruleCount || ALL_RULES.length,
+      findings,
+      score,
+    };
+  }
+
   private resolveTargetFinding(findingArg?: unknown): Finding | undefined {
+    if (typeof findingArg === 'string' && findingArg.length > 0) {
+      return this.diagnostics
+        .getAllFindings()
+        .find((finding) => finding.id === findingArg);
+    }
+
     if (isFindingLike(findingArg)) {
       return findingArg;
     }
@@ -477,11 +886,13 @@ let activeController: ShipSafeExtensionController | undefined;
 
 /**
  * Activate the ShipSafe VS Code extension: register diagnostics, quick fixes,
- * status bar, commands, debounced save scanning, and run an initial workspace scan.
+ * status bar, sidebar Webview dashboard, commands, debounced save scanning,
+ * and run an initial workspace scan.
  */
 export function activate(context: vscode.ExtensionContext): void {
   activeController?.dispose();
-  const controller = new ShipSafeExtensionController();
+  const extensionUri = context?.extensionUri ?? vscode.Uri.file(__dirname);
+  const controller = new ShipSafeExtensionController(extensionUri);
   activeController = controller;
   context.subscriptions.push(controller);
 

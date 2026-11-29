@@ -17,6 +17,24 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "shipsafe",
+          "title": "ShipSafe",
+          "icon": "media/shipsafe-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "shipsafe": [
+        {
+          "type": "webview",
+          "id": "shipsafe.dashboard",
+          "name": "Launch Readiness"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "shipsafe.scanWorkspace",
@@ -29,6 +47,18 @@
       {
         "command": "shipsafe.copyFixPrompt",
         "title": "ShipSafe: Copy AI Fix Prompt"
+      },
+      {
+        "command": "shipsafe.openDashboard",
+        "title": "ShipSafe: Open Security Dashboard"
+      },
+      {
+        "command": "shipsafe.copyAllFixPrompts",
+        "title": "ShipSafe: Copy All AI Fix Prompts"
+      },
+      {
+        "command": "shipsafe.exportReport",
+        "title": "ShipSafe: Export Markdown Security Report"
       }
     ],
     "configuration": {

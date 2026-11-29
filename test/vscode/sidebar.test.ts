@@ -1,0 +1,986 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import * as vm from 'node:vm';
+import type * as vscode from 'vscode';
+import type { Finding, ScanResult } from '../../src/types';
+import {
+  buildSidebarCsp,
+  buildSidebarWebviewHtml,
+  escapeHtml,
+  generateNonce,
+  getScoreVerdict,
+} from '../../src/vscode/webviewHtml';
+import {
+  createMockWebviewView,
+  getMockVscodeState,
+  installVscodeMock,
+  MockPosition,
+  MockUri,
+  resetMockVscode,
+  resolveMockWebviewView,
+} from './mockVscode';
+
+installVscodeMock();
+
+const { activate, deactivate } = require('../../src/extension') as typeof import('../../src/extension');
+const {
+  SHIPSAFE_SIDEBAR_VIEW_ID,
+  ShipSafeSidebarProvider,
+} = require('../../src/vscode/sidebarProvider') as typeof import('../../src/vscode/sidebarProvider');
+
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+
+class MockClassList {
+  private readonly tokens = new Set<string>();
+
+  setFromString(className: string): void {
+    this.tokens.clear();
+    for (const part of className.trim().split(/\s+/)) {
+      if (part) {
+        this.tokens.add(part);
+      }
+    }
+  }
+
+  add(...names: string[]): void {
+    for (const name of names) {
+      if (name) {
+        this.tokens.add(name);
+      }
+    }
+  }
+
+  remove(...names: string[]): void {
+    for (const name of names) {
+      this.tokens.delete(name);
+    }
+  }
+
+  toggle(name: string, force?: boolean): boolean {
+    if (force === true) {
+      this.tokens.add(name);
+      return true;
+    }
+    if (force === false) {
+      this.tokens.delete(name);
+      return false;
+    }
+    if (this.tokens.has(name)) {
+      this.tokens.delete(name);
+      return false;
+    }
+    this.tokens.add(name);
+    return true;
+  }
+
+  contains(name: string): boolean {
+    return this.tokens.has(name);
+  }
+
+  toString(): string {
+    return Array.from(this.tokens).join(' ');
+  }
+}
+
+class MockDomNode {
+  parentElement: MockDomElement | null = null;
+  readonly childNodes: MockDomNode[] = [];
+  readonly attributes = new Map<string, string>();
+  readonly listeners = new Map<string, Array<(event: unknown) => void>>();
+  readonly classList = new MockClassList();
+  hidden = false;
+  disabled = false;
+  type = '';
+  title = '';
+  private _text = '';
+
+  constructor(
+    public readonly tagName: string,
+    public readonly namespaceURI = 'http://www.w3.org/1999/xhtml'
+  ) {}
+
+  get id(): string {
+    return this.attributes.get('id') ?? '';
+  }
+
+  set id(value: string) {
+    this.attributes.set('id', String(value));
+  }
+
+  get className(): string {
+    return this.classList.toString();
+  }
+
+  set className(value: string) {
+    this.classList.setFromString(String(value));
+    this.attributes.set('class', this.classList.toString());
+  }
+
+  get textContent(): string {
+    if (this.childNodes.length === 0) {
+      return this._text;
+    }
+    return this._text + this.childNodes.map((child) => child.textContent).join('');
+  }
+
+  set textContent(value: string) {
+    // Strictly stores text; never parses HTML markup.
+    this.childNodes.length = 0;
+    this._text = String(value);
+  }
+
+  get children(): MockDomElement[] {
+    return this.childNodes.filter((n): n is MockDomElement => n instanceof MockDomElement);
+  }
+
+  setAttribute(name: string, value: string): void {
+    const key = name.toLowerCase();
+    const str = String(value);
+    this.attributes.set(key, str);
+    if (key === 'class') {
+      this.classList.setFromString(str);
+    } else if (key === 'hidden') {
+      this.hidden = true;
+    } else if (key === 'title') {
+      this.title = str;
+    }
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name.toLowerCase()) ?? null;
+  }
+
+  appendChild<T extends MockDomNode>(child: T): T {
+    if (child.tagName === '#fragment') {
+      for (const grandChild of [...child.childNodes]) {
+        this.appendChild(grandChild);
+      }
+      child.childNodes.length = 0;
+      return child;
+    }
+    child.parentElement = this as unknown as MockDomElement;
+    this.childNodes.push(child);
+    return child;
+  }
+
+  replaceChildren(...nodes: MockDomNode[]): void {
+    this.childNodes.length = 0;
+    this._text = '';
+    for (const node of nodes) {
+      this.appendChild(node);
+    }
+  }
+
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  dispatchEvent(event: { type: string; target?: unknown }): void {
+    const target = event.target ?? this;
+    const evt = { ...event, target };
+    let cursor: MockDomNode | null = this;
+    while (cursor) {
+      const list = cursor.listeners.get(event.type) ?? [];
+      for (const listener of list) {
+        listener(evt);
+      }
+      cursor = cursor.parentElement;
+    }
+  }
+
+  matchesSelector(selector: string): boolean {
+    const attrMatch = selector.match(/^([a-z0-9-]+)?\[([a-z0-9-]+)(?:="([^"]*)")?\]$/i);
+    if (attrMatch) {
+      const [, tag, attr, expected] = attrMatch;
+      if (tag && this.tagName.toLowerCase() !== tag.toLowerCase()) {
+        return false;
+      }
+      const actual = this.getAttribute(attr);
+      if (actual === null) {
+        return false;
+      }
+      return expected === undefined || actual === expected;
+    }
+    if (selector.startsWith('.')) {
+      return this.classList.contains(selector.slice(1));
+    }
+    if (selector.startsWith('#')) {
+      return this.id === selector.slice(1);
+    }
+    return this.tagName.toLowerCase() === selector.toLowerCase();
+  }
+
+  closest(selector: string): MockDomElement | null {
+    let cursor: MockDomNode | null = this;
+    while (cursor) {
+      if (cursor instanceof MockDomElement && cursor.matchesSelector(selector)) {
+        return cursor;
+      }
+      cursor = cursor.parentElement;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector: string): MockDomElement[] {
+    const results: MockDomElement[] = [];
+    const visit = (node: MockDomNode): void => {
+      for (const child of node.childNodes) {
+        if (child instanceof MockDomElement) {
+          if (child.matchesSelector(selector)) {
+            results.push(child);
+          }
+          visit(child);
+        }
+      }
+    };
+    visit(this);
+    return results;
+  }
+
+  querySelector(selector: string): MockDomElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+}
+
+class MockDomElement extends MockDomNode {}
+
+function parseStaticBodyIntoDom(bodyHtml: string): MockDomElement {
+  const root = new MockDomElement('body');
+  const stack: MockDomElement[] = [root];
+  const tokenRegex = /<(\/?)([a-zA-Z0-9-]+)([^>]*?)(\/?)>|([^<]+)/g;
+
+  for (const match of bodyHtml.matchAll(tokenRegex)) {
+    const [, closingSlash, rawTag, rawAttrs, selfClosingSlash, text] = match;
+    if (text !== undefined) {
+      const trimmed = text.replace(/\s+/g, ' ');
+      if (trimmed.trim().length > 0) {
+        const current = stack[stack.length - 1];
+        current.textContent = (current.textContent ? `${current.textContent} ` : '') + trimmed.trim();
+      }
+      continue;
+    }
+
+    const tag = rawTag.toLowerCase();
+    if (closingSlash) {
+      while (stack.length > 1) {
+        const popped = stack.pop();
+        if (popped?.tagName === tag) {
+          break;
+        }
+      }
+      continue;
+    }
+
+    const el = new MockDomElement(tag);
+    for (const attrMatch of rawAttrs.matchAll(/([a-zA-Z0-9-]+)(?:="([^"]*)")?/g)) {
+      const [, attrName, attrVal] = attrMatch;
+      if (attrName) {
+        el.setAttribute(attrName, attrVal ?? '');
+      }
+    }
+    stack[stack.length - 1].appendChild(el);
+
+    if (!selfClosingSlash) {
+      stack.push(el);
+    }
+  }
+
+  return root;
+}
+
+function createWebviewDomHarness(html: string) {
+  const bodyMatch = html.match(/<body>([\s\S]*?)<script\b[^>]*>([\s\S]*?)<\/script>/);
+  assert.ok(bodyMatch, 'Expected <body> and <script> in Webview HTML');
+  const [, bodyHtml, scriptBody] = bodyMatch;
+
+  const bodyEl = parseStaticBodyIntoDom(bodyHtml);
+  const windowListeners = new Map<string, Array<(event: unknown) => void>>();
+  const postedToExtension: unknown[] = [];
+  let persistedState: unknown = undefined;
+
+  const documentObj = {
+    readyState: 'complete',
+    createElement(tag: string) {
+      return new MockDomElement(tag.toLowerCase());
+    },
+    createElementNS(ns: string, tag: string) {
+      return new MockDomElement(tag.toLowerCase(), ns);
+    },
+    createDocumentFragment() {
+      return new MockDomElement('#fragment');
+    },
+    getElementById(id: string) {
+      return bodyEl.querySelector(`#${id}`);
+    },
+    addEventListener() {
+      // Document is already complete.
+    },
+  };
+
+  const windowObj = {
+    addEventListener(type: string, listener: (event: unknown) => void) {
+      const list = windowListeners.get(type) ?? [];
+      list.push(listener);
+      windowListeners.set(type, list);
+    },
+  };
+
+  const sandbox = {
+    document: documentObj,
+    window: windowObj,
+    Element: MockDomElement,
+    Map,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Date,
+    setTimeout,
+    clearTimeout,
+    acquireVsCodeApi() {
+      return {
+        postMessage(msg: unknown) {
+          postedToExtension.push(msg);
+        },
+        getState() {
+          return persistedState;
+        },
+        setState(next: unknown) {
+          persistedState = next;
+        },
+      };
+    },
+  };
+
+  vm.runInNewContext(scriptBody, sandbox, { timeout: 2000 });
+
+  return {
+    bodyEl,
+    documentObj,
+    postedToExtension,
+    getPersistedState: () => persistedState,
+    sendFromExtension(message: unknown) {
+      for (const listener of windowListeners.get('message') ?? []) {
+        listener({ data: message });
+      }
+    },
+  };
+}
+
+function collectAllElements(root: MockDomNode): MockDomElement[] {
+  const out: MockDomElement[] = [];
+  const visit = (node: MockDomNode): void => {
+    for (const child of node.childNodes) {
+      if (child instanceof MockDomElement) {
+        out.push(child);
+        visit(child);
+      }
+    }
+  };
+  visit(root);
+  return out;
+}
+
+function makeFinding(overrides: Partial<Finding> = {}): Finding {
+  return {
+    id: 'SS-SEC-001:src/client.ts:3:13',
+    ruleId: 'SS-SEC-001',
+    title: 'Hardcoded OpenAI API Key',
+    severity: 'critical',
+    category: 'secrets',
+    tier: 'free',
+    filePath: path.resolve('src/client.ts'),
+    relativePath: 'src/client.ts',
+    line: 3,
+    column: 13,
+    endLine: 3,
+    endColumn: 40,
+    snippet: 'const key = "sk-proj-***REDACTED***";',
+    message: 'OpenAI API key detected in source code.',
+    explanation: 'API keys should live in server-side environment variables.',
+    fixPrompt: 'Replace with process.env.OPENAI_API_KEY.',
+    ...overrides,
+  };
+}
+
+function makeScanResult(
+  findings: Finding[],
+  overrides: Partial<ScanResult> = {}
+): ScanResult {
+  const criticalCount = findings.filter((f) => f.severity === 'critical').length;
+  const highCount = findings.filter((f) => f.severity === 'high').length;
+  const mediumCount = findings.filter((f) => f.severity === 'medium').length;
+  const penaltyPoints = criticalCount * 20 + highCount * 10 + mediumCount * 4;
+  return {
+    workspaceRoot: path.resolve('.'),
+    mode: 'workspace',
+    scannedAt: '2026-11-29T08:13:33Z',
+    durationMs: 18,
+    filesScanned: 6,
+    filesSkipped: 0,
+    ruleCount: 20,
+    findings,
+    score: {
+      score: Math.max(0, 100 - penaltyPoints),
+      criticalCount,
+      highCount,
+      mediumCount,
+      totalFindings: findings.length,
+      penaltyPoints,
+    },
+    ...overrides,
+  };
+}
+
+describe('Manifest and Activity Bar icon verification', () => {
+  it('registers shipsafe Activity Bar container, dashboard view, and all 6 commands in package.json', async () => {
+    const pkgRaw = await fs.readFile(path.join(REPO_ROOT, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as {
+      contributes: {
+        viewsContainers: { activitybar: Array<{ id: string; title: string; icon: string }> };
+        views: Record<string, Array<{ type: string; id: string; name: string }>>;
+        commands: Array<{ command: string; title: string }>;
+      };
+    };
+
+    const container = pkg.contributes.viewsContainers.activitybar.find(
+      (entry) => entry.id === 'shipsafe'
+    );
+    assert.ok(container, 'Missing shipsafe activitybar container');
+    assert.equal(container.icon, 'media/shipsafe-icon.svg');
+
+    const view = pkg.contributes.views.shipsafe?.find(
+      (entry) => entry.id === 'shipsafe.dashboard'
+    );
+    assert.ok(view, 'Missing shipsafe.dashboard view');
+    assert.equal(view.type, 'webview');
+
+    const registeredCommands = new Set(pkg.contributes.commands.map((c) => c.command));
+    for (const expectedCommand of [
+      'shipsafe.scanWorkspace',
+      'shipsafe.scanCurrentFile',
+      'shipsafe.copyFixPrompt',
+      'shipsafe.openDashboard',
+      'shipsafe.copyAllFixPrompts',
+      'shipsafe.exportReport',
+    ]) {
+      assert.equal(
+        registeredCommands.has(expectedCommand),
+        true,
+        `Missing command ${expectedCommand} in package.json`
+      );
+    }
+  });
+
+  it('ships media/shipsafe-icon.svg with 24x24 viewBox, currentColor, and zero scripts/external URLs', async () => {
+    const iconPath = path.join(REPO_ROOT, 'media', 'shipsafe-icon.svg');
+    const svg = await fs.readFile(iconPath, 'utf8');
+
+    assert.match(svg, /viewBox="0 0 24 24"/);
+    assert.match(svg, /width="24"/);
+    assert.match(svg, /height="24"/);
+    assert.match(svg, /currentColor/);
+    assert.equal(/<script\b/i.test(svg), false);
+    assert.equal(/\bon[a-z]+\s*=/i.test(svg), false);
+    const urls = svg.match(/https?:\/\/[^\s"'`<>)]+/gi) ?? [];
+    assert.deepEqual(
+      urls.filter((url) => url !== 'http://www.w3.org/2000/svg'),
+      []
+    );
+    assert.equal(/javascript:/i.test(svg), false);
+  });
+});
+
+describe('buildSidebarWebviewHtml CSP, XSS & script syntax checks', () => {
+  it('enforces exact CSP header, matching nonces, zero unsafe sinks/handlers, and valid JS syntax', async () => {
+    const nonce = generateNonce();
+    assert.ok(nonce.length >= 16);
+    const cspSource = 'vscode-webview://shipsafe-origin';
+    const html = buildSidebarWebviewHtml({ cspSource }, nonce);
+
+    const expectedCsp =
+      `default-src 'none'; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src ${cspSource} data:;`;
+    assert.equal(buildSidebarCsp(cspSource, nonce), expectedCsp);
+    assert.ok(
+      html.includes(`<meta http-equiv="Content-Security-Policy" content="${expectedCsp}" />`)
+    );
+    assert.ok(html.includes(`<style nonce="${nonce}">`));
+    assert.ok(html.includes(`<script nonce="${nonce}">`));
+
+    // Verify no inline event handlers, dangerous DOM/eval sinks, or external URLs
+    assert.equal(/\bon[a-z]+\s*=/i.test(html), false, 'Found inline event handler attribute');
+    assert.equal(/\binnerHTML\b/.test(html), false, 'Found innerHTML');
+    assert.equal(/\bouterHTML\b/.test(html), false, 'Found outerHTML');
+    assert.equal(/\binsertAdjacentHTML\b/.test(html), false, 'Found insertAdjacentHTML');
+    assert.equal(/\bdocument\.write\b/.test(html), false, 'Found document.write');
+    assert.equal(/\beval\s*\(/.test(html), false, 'Found eval(');
+    assert.equal(/\bnew\s+Function\b/.test(html), false, 'Found new Function');
+
+    const urls = html.match(/https?:\/\/[^\s"'`<>)]+/gi) ?? [];
+    assert.deepEqual(
+      urls.filter((url) => url !== 'http://www.w3.org/2000/svg'),
+      [],
+      `Unexpected external URL(s) in Webview HTML: ${urls.join(', ')}`
+    );
+
+    // Verify embedded client JS parses cleanly
+    const scriptMatch = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch);
+    assert.doesNotThrow(() => new Function(scriptMatch[1]));
+
+    // Verify helper functions
+    assert.equal(escapeHtml(`&<>"'`), '&amp;&lt;&gt;&quot;&#39;');
+    assert.equal(getScoreVerdict(100).label, 'READY TO SHIP');
+    assert.equal(getScoreVerdict(80).label, 'ALMOST READY');
+    assert.equal(getScoreVerdict(50).label, 'FIX BEFORE LAUNCH');
+    assert.equal(getScoreVerdict(49).label, 'DO NOT SHIP');
+    assert.equal(getScoreVerdict(Number.NaN).label, 'DO NOT SHIP');
+
+    // Verify source file itself contains zero dangerous sinks
+    const sourceTs = await fs.readFile(
+      path.join(REPO_ROOT, 'src', 'vscode', 'webviewHtml.ts'),
+      'utf8'
+    );
+    assert.equal(/\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\bdocument\.write\b/.test(sourceTs), false);
+  });
+});
+
+describe('ShipSafeSidebarProvider unit and message round-trip suite', () => {
+  beforeEach(() => {
+    resetMockVscode();
+  });
+
+  it('configures secure Webview options, handles all typed messages, ignores malformed messages, and redacts errors', async () => {
+    const calls: Array<{ action: string; arg?: unknown }> = [];
+    const extensionUri = MockUri.file(REPO_ROOT) as unknown as vscode.Uri;
+
+    const provider = new ShipSafeSidebarProvider(extensionUri, {
+      onScanWorkspace() {
+        calls.push({ action: 'scanWorkspace' });
+      },
+      onOpenFinding(payload) {
+        calls.push({ action: 'openFinding', arg: payload });
+      },
+      onCopyFixPrompt(findingId) {
+        calls.push({ action: 'copyFixPrompt', arg: findingId });
+      },
+      onCopyAllFixPrompts() {
+        calls.push({ action: 'copyAllFixPrompts' });
+      },
+      onExportReport() {
+        calls.push({ action: 'exportReport' });
+      },
+      onHandlerError(action, err) {
+        calls.push({ action: `error:${action}`, arg: String(err) });
+      },
+    });
+
+    const view = createMockWebviewView(SHIPSAFE_SIDEBAR_VIEW_ID, 'vscode-webview://custom-origin');
+    provider.resolveWebviewView(
+      view as unknown as vscode.WebviewView,
+      {} as vscode.WebviewViewResolveContext,
+      {} as vscode.CancellationToken
+    );
+
+    assert.equal(view.webview.options.enableScripts, true);
+    assert.equal(
+      view.webview.options.localResourceRoots?.[0]?.fsPath,
+      path.join(REPO_ROOT, 'media')
+    );
+    assert.ok(view.webview.html.includes('vscode-webview://custom-origin'));
+    assert.equal(view.webview.postedMessages.length, 1);
+    assert.deepEqual((view.webview.postedMessages[0] as { type: string }).type, 'state');
+
+    // Valid round-trips
+    view.webview.fireMessage({ type: 'ready' });
+    assert.equal(view.webview.postedMessages.length, 2);
+
+    view.webview.fireMessage({ type: 'scanWorkspace' });
+    view.webview.fireMessage({ type: 'copyFixPrompt', findingId: 'f-1' });
+    view.webview.fireMessage({ type: 'copyAllFixPrompts' });
+    view.webview.fireMessage({ type: 'exportReport' });
+    view.webview.fireMessage({
+      type: 'openFinding',
+      findingId: 'f-1',
+      filePath: path.join(REPO_ROOT, 'src', 'a.ts'),
+      line: 10,
+      column: 4,
+      endLine: 10,
+      endColumn: 20,
+    });
+
+    assert.deepEqual(
+      calls.map((c) => c.action),
+      ['scanWorkspace', 'copyFixPrompt', 'copyAllFixPrompts', 'exportReport', 'openFinding']
+    );
+
+    // Malformed / invalid messages must be silently ignored
+    const countBefore = calls.length;
+    for (const badMessage of [
+      null,
+      undefined,
+      'scanWorkspace',
+      123,
+      {},
+      { type: 'unknownAction' },
+      { type: 'copyFixPrompt', findingId: '' },
+      { type: 'copyFixPrompt', findingId: 42 },
+      { type: 'openFinding', findingId: '', filePath: 'a.ts', line: 1, column: 1 },
+      { type: 'openFinding', findingId: 'f-1', filePath: '', line: 1, column: 1 },
+      { type: 'openFinding', findingId: 'f-1', filePath: 'a.ts', line: Number.NaN, column: 1 },
+      { type: 'openFinding', findingId: 'f-1', filePath: 'a.ts', line: 1, column: Number.POSITIVE_INFINITY },
+      { type: 'openFinding', findingId: 'f-1', filePath: 'a.ts', line: 1, column: 1, endLine: Number.NaN },
+    ]) {
+      view.webview.fireMessage(badMessage);
+    }
+    assert.equal(calls.length, countBefore);
+
+    // State helpers & secret redaction
+    const rawSecret = ['sk', 'proj', 'SidebarErrorSecret1234567890abcd'].join('-');
+    provider.setError(`Scan failed near ${rawSecret}`, 'demo-app');
+    const errorState = provider.getLatestState();
+    assert.equal(errorState.status, 'error');
+    assert.equal(errorState.errorMessage?.includes(rawSecret), false);
+    assert.ok(errorState.errorMessage?.includes('sk-proj-***REDACTED***'));
+
+    const finding = makeFinding({
+      snippet: `const k = "${rawSecret}";`,
+      message: `Leaked ${rawSecret}`,
+      explanation: `Rotate ${rawSecret} immediately.`,
+    });
+    provider.updateFromScan(makeScanResult([finding]), 'demo-app');
+    const readyState = provider.getLatestState();
+    assert.equal(readyState.status, 'ready');
+    assert.equal(readyState.findings.length, 1);
+    assert.equal(readyState.findings[0].snippet.includes(rawSecret), false);
+    assert.equal(readyState.findings[0].message.includes(rawSecret), false);
+    assert.equal(readyState.findings[0].explanation.includes(rawSecret), false);
+    assert.equal('fixPrompt' in readyState.findings[0], false);
+
+    provider.notifyCopied('single', finding.id);
+    assert.deepEqual(view.webview.postedMessages.at(-1), {
+      type: 'copied',
+      scope: 'single',
+      findingId: finding.id,
+    });
+
+    assert.equal(provider.reveal(true), true);
+    assert.deepEqual(view.showCalls, [{ preserveFocus: true }]);
+
+    view.fireDispose();
+    assert.equal(provider.reveal(false), false);
+
+    provider.dispose();
+  });
+});
+
+describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DOM)', () => {
+  it('renders XSS payloads purely as inert textContent with zero injected HTML/SVG/script/event attributes', () => {
+    const nonce = generateNonce();
+    const html = buildSidebarWebviewHtml({ cspSource: 'vscode-webview://redteam' }, nonce);
+    const harness = createWebviewDomHarness(html);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(harness.postedToExtension)), [{ type: 'ready' }]);
+
+    const xssRelPath = '<script>alert(1)</script>.ts';
+    const xssFilePath = `/repo/${xssRelPath}`;
+    const xssSnippet = '"><img src=x onerror=alert(1)>';
+    const xssTitle = '"><svg onload=alert(1)>';
+    const xssMessage = '<iframe src="javascript:alert(1)">';
+
+    const maliciousFinding = {
+      id: 'SS-CFG-006:xss:1:1',
+      ruleId: 'SS-CFG-006',
+      title: xssTitle,
+      severity: 'critical' as const,
+      category: 'misconfig' as const,
+      tier: 'pro' as const,
+      filePath: xssFilePath,
+      relativePath: xssRelPath,
+      line: 7,
+      column: 3,
+      endLine: 7,
+      endColumn: 25,
+      snippet: xssSnippet,
+      message: xssMessage,
+      explanation: 'XSS explanation <script>alert(2)</script>',
+    };
+
+    harness.sendFromExtension({
+      type: 'state',
+      payload: {
+        status: 'ready',
+        workspaceName: '<script>alert("ws")</script>',
+        filesScanned: 3,
+        durationMs: 11,
+        scannedAt: '2026-11-29T08:13:33Z',
+        score: {
+          score: 80,
+          criticalCount: 1,
+          highCount: 0,
+          mediumCount: 0,
+          totalFindings: 1,
+          penaltyPoints: 20,
+        },
+        findings: [maliciousFinding],
+      },
+    });
+
+    const findingsListEl = harness.documentObj.getElementById('findings-list');
+    assert.ok(findingsListEl);
+    const card = findingsListEl.querySelector('article');
+    assert.ok(card);
+
+    // Inspect every element inside findingsListEl to ensure ZERO injected tags or event handlers
+    const allElements = collectAllElements(findingsListEl);
+    for (const el of allElements) {
+      assert.notEqual(el.tagName, 'script', 'Injected <script> tag found');
+      assert.notEqual(el.tagName, 'img', 'Injected <img> tag found');
+      assert.notEqual(el.tagName, 'iframe', 'Injected <iframe> tag found');
+      if (el.tagName === 'svg') {
+        assert.equal(el.getAttribute('class'), 'file-icon', 'Unexpected <svg> element found');
+      }
+      for (const attrName of el.attributes.keys()) {
+        assert.equal(
+          attrName.startsWith('on'),
+          false,
+          `Unexpected event handler attribute "${attrName}" on <${el.tagName}>`
+        );
+      }
+    }
+
+    // Verify all malicious payloads were preserved verbatim as inert text
+    const cardText = card.textContent;
+    assert.ok(cardText.includes(xssTitle));
+    assert.ok(cardText.includes(xssMessage));
+    assert.ok(cardText.includes(xssRelPath));
+    assert.ok(cardText.includes(xssSnippet));
+
+    // Verify workspaceName payload is textContent only
+    const wsPill = harness.documentObj.getElementById('workspace-pill');
+    assert.ok(wsPill?.textContent.includes('<script>alert("ws")</script>'));
+
+    // Verify interactive controls emit typed messages & filter state persists
+    const critPill = harness.bodyEl.querySelector('button[data-filter="critical"]');
+    assert.ok(critPill);
+    critPill.dispatchEvent({ type: 'click', target: critPill });
+    assert.deepEqual(JSON.parse(JSON.stringify(harness.getPersistedState())), {
+      activeFilter: 'critical',
+    });
+
+    const highPill = harness.bodyEl.querySelector('button[data-filter="high"]');
+    assert.ok(highPill);
+    highPill.dispatchEvent({ type: 'click', target: highPill });
+    const filterEmpty = harness.documentObj.getElementById('filter-empty-state');
+    assert.equal(filterEmpty?.hidden, false);
+
+    const resetBtn = harness.documentObj.getElementById('reset-filter-btn');
+    assert.ok(resetBtn);
+    resetBtn.dispatchEvent({ type: 'click', target: resetBtn });
+    assert.equal(filterEmpty?.hidden, true);
+
+    const openBtn = findingsListEl.querySelector('button[data-action="open-finding"]');
+    assert.ok(openBtn);
+    openBtn.dispatchEvent({ type: 'click', target: openBtn });
+
+    const copyBtn = findingsListEl.querySelector('button[data-action="copy-fix"]');
+    assert.ok(copyBtn);
+    copyBtn.dispatchEvent({ type: 'click', target: copyBtn });
+    assert.equal(copyBtn.textContent, 'Copied ✓');
+
+    const copyAllBtn = harness.documentObj.getElementById('copy-all-btn');
+    assert.ok(copyAllBtn);
+    copyAllBtn.dispatchEvent({ type: 'click', target: copyAllBtn });
+
+    const exportBtn = harness.documentObj.getElementById('export-report-btn');
+    assert.ok(exportBtn);
+    exportBtn.dispatchEvent({ type: 'click', target: exportBtn });
+
+    assert.deepEqual(JSON.parse(JSON.stringify(harness.postedToExtension)), [
+      { type: 'ready' },
+      {
+        type: 'openFinding',
+        findingId: maliciousFinding.id,
+        filePath: xssFilePath,
+        line: 7,
+        column: 3,
+        endLine: 7,
+        endColumn: 25,
+      },
+      { type: 'copyFixPrompt', findingId: maliciousFinding.id },
+      { type: 'copyAllFixPrompts' },
+      { type: 'exportReport' },
+    ]);
+  });
+});
+
+describe('Extension Sprint 2 live synchronization & openFinding path traversal defense', () => {
+  let tempRoot: string | undefined;
+
+  beforeEach(() => {
+    resetMockVscode();
+  });
+
+  afterEach(async () => {
+    deactivate();
+    if (tempRoot) {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+      tempRoot = undefined;
+    }
+  });
+
+  it('synchronizes sidebar across initial scan, commands, debounced save, and blocks malicious openFinding targets', async () => {
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-sidebar-sync-'));
+    const srcDir = path.join(tempRoot, 'src');
+    await fs.mkdir(srcDir, { recursive: true });
+
+    const secret = ['sk', 'proj', 'SidebarSyncTestSecretKey12345678'].join('-');
+    const fileA = path.join(srcDir, 'client.ts');
+    await fs.writeFile(fileA, `export const key = "${secret}";\n`, 'utf8');
+
+    const state = getMockVscodeState();
+    state.workspaceFolders = [
+      {
+        uri: MockUri.file(tempRoot),
+        name: 'shipsafe-sidebar-sync',
+        index: 0,
+      },
+    ];
+
+    const subscriptions: Array<{ dispose(): void }> = [];
+    activate({
+      subscriptions,
+      extensionUri: MockUri.file(REPO_ROOT),
+    } as unknown as vscode.ExtensionContext);
+
+    const view = await resolveMockWebviewView(SHIPSAFE_SIDEBAR_VIEW_ID);
+
+    // Wait for initial non-blocking workspace scan to sync to sidebar
+    await new Promise((resolve) => setTimeout(resolve, 160));
+
+    const latestReadyMsg = [...view.webview.postedMessages]
+      .reverse()
+      .find(
+        (m): m is { type: 'state'; payload: { status: string; score: { score: number }; findings: Array<{ id: string; filePath: string; line: number; column: number; snippet: string }> } } =>
+          Boolean(m && typeof m === 'object' && (m as { type?: string }).type === 'state' && (m as { payload?: { status?: string } }).payload?.status === 'ready')
+      );
+    assert.ok(latestReadyMsg, 'Expected ready state posted to Webview');
+    assert.equal(latestReadyMsg.payload.score.score, 80);
+    assert.equal(latestReadyMsg.payload.findings.length, 1);
+    assert.equal(latestReadyMsg.payload.findings[0].snippet.includes(secret), false);
+
+    // openDashboard command focuses Activity Bar view and calls show(false)
+    const openDashCmd = state.commands.get('shipsafe.openDashboard');
+    assert.ok(openDashCmd);
+    await openDashCmd();
+    assert.ok(
+      state.executedCommands.some((c) => c.command === 'workbench.view.extension.shipsafe')
+    );
+    assert.deepEqual(view.showCalls, [{ preserveFocus: false }]);
+
+    // Malicious openFinding navigation attempts MUST be rejected cleanly
+    const finding = latestReadyMsg.payload.findings[0];
+    const outsidePath = path.join(path.dirname(tempRoot), 'outside-secret.txt');
+    for (const badTarget of [
+      { findingId: finding.id, filePath: 'javascript:alert(1)', line: 1, column: 1 },
+      { findingId: finding.id, filePath: '   javascript:alert(1)', line: 1, column: 1 },
+      { findingId: finding.id, filePath: 'command:workbench.action.terminal.new', line: 1, column: 1 },
+      { findingId: finding.id, filePath: 'file:///etc/passwd', line: 1, column: 1 },
+      { findingId: 'nonexistent', filePath: '/etc/passwd', line: 1, column: 1 },
+      { findingId: 'nonexistent', filePath: outsidePath, line: 1, column: 1 },
+      { findingId: 'nonexistent', filePath: path.join(tempRoot, 'src', '..', '..', 'etc', 'passwd'), line: 1, column: 1 },
+      { findingId: 'nonexistent', filePath: '../../etc/passwd', line: 1, column: 1 },
+      { findingId: 'nonexistent', filePath: '\\\\evil-server\\share\\payload.ts', line: 1, column: 1 },
+      { findingId: finding.id, filePath: path.join(srcDir, 'other.ts'), line: 1, column: 1 },
+    ]) {
+      view.webview.fireMessage({ type: 'openFinding', ...badTarget });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(state.openedDocuments.length, 0);
+    assert.equal(state.shownDocuments.length, 0);
+
+    // Legitimate openFinding (including negative/0 line edge case) opens file & sets selection
+    view.webview.fireMessage({
+      type: 'openFinding',
+      findingId: finding.id,
+      filePath: finding.filePath,
+      line: -3,
+      column: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(state.openedDocuments.length, 1);
+    assert.equal(state.shownEditors.length, 1);
+    assert.equal(state.shownEditors[0].selection.start?.line, 0);
+    assert.equal(state.shownEditors[0].selection.start?.character, 0);
+    assert.equal(state.shownEditors[0].revealedRanges?.length, 1);
+
+    // copyAllFixPrompts command notifies Webview
+    const copyAllCmd = state.commands.get('shipsafe.copyAllFixPrompts');
+    assert.ok(copyAllCmd);
+    await copyAllCmd();
+    assert.equal(state.clipboardText.includes(secret), false);
+    assert.deepEqual(view.webview.postedMessages.at(-1), {
+      type: 'copied',
+      scope: 'all',
+      findingId: undefined,
+    });
+
+    // exportReport command writes redacted Markdown report
+    state.saveDialogTarget = MockUri.file(path.join(tempRoot, 'SHIPSAFE-REPORT.md'));
+    const exportCmd = state.commands.get('shipsafe.exportReport');
+    assert.ok(exportCmd);
+    await exportCmd();
+    assert.equal(state.writtenFiles.length, 1);
+    assert.equal(state.writtenFiles[0].content.includes(secret), false);
+
+    // Fix file and verify debounced save syncs clean state (100/100) to Webview
+    await fs.writeFile(fileA, 'export const key = process.env.OPENAI_API_KEY;\n', 'utf8');
+    state.saveEmitter.fire({ uri: MockUri.file(fileA), fileName: fileA });
+    await new Promise((resolve) => setTimeout(resolve, 380));
+
+    const cleanStateMsg = [...view.webview.postedMessages]
+      .reverse()
+      .find(
+        (m): m is { type: 'state'; payload: { status: string; score: { score: number }; findings: unknown[] } } =>
+          Boolean(
+            m &&
+              typeof m === 'object' &&
+              (m as { type?: string }).type === 'state' &&
+              (m as { payload?: { score?: { score?: number } } }).payload?.score?.score === 100
+          )
+      );
+    assert.ok(cleanStateMsg, 'Expected debounced save to sync 100/100 score to Webview');
+    assert.equal(cleanStateMsg.payload.findings.length, 0);
+
+    // Reintroduce finding and verify scanCurrentFile syncs 80/100 back to Webview
+    await fs.writeFile(fileA, `export const key = "${secret}";\n`, 'utf8');
+    state.activeTextEditor = {
+      document: { uri: MockUri.file(fileA), fileName: fileA },
+      selection: { active: new MockPosition(0, 0) },
+    };
+    const scanFileCmd = state.commands.get('shipsafe.scanCurrentFile');
+    assert.ok(scanFileCmd);
+    await scanFileCmd();
+
+    const fileScanMsg = [...view.webview.postedMessages]
+      .reverse()
+      .find(
+        (m): m is { type: 'state'; payload: { status: string; score: { score: number }; findings: unknown[] } } =>
+          Boolean(
+            m &&
+              typeof m === 'object' &&
+              (m as { type?: string }).type === 'state' &&
+              (m as { payload?: { score?: { score?: number } } }).payload?.score?.score === 80
+          )
+      );
+    assert.ok(fileScanMsg, 'Expected scanCurrentFile to sync 80/100 score to Webview');
+    assert.equal(fileScanMsg.payload.findings.length, 1);
+  });
+});

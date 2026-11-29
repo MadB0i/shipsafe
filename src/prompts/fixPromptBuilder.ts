@@ -1,4 +1,6 @@
-import type { Rule } from '../types';
+import { getRuleById } from '../rules';
+import type { Finding, Rule, ScanResult, Severity } from '../types';
+import { getScoreVerdict } from '../vscode/webviewHtml';
 
 /** Parameters required to construct a redacted, ready-to-paste AI fix prompt. */
 export interface BuildFixPromptParams {
@@ -198,8 +200,101 @@ export function redactSecrets(text: string, explicitSecrets?: readonly string[])
   return output;
 }
 
-function chooseFence(content: string): string {
+const SEVERITY_ORDER: Readonly<Record<Severity, number>> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+};
+
+const SEVERITY_SECTIONS: readonly Severity[] = ['critical', 'high', 'medium'];
+
+/**
+ * Choose a Markdown code fence that cannot collide with backticks inside `content`.
+ */
+export function chooseFence(content: string): string {
   return content.includes('```') ? '~~~~' : '```';
+}
+
+/**
+ * Wrap `value` in an inline Markdown code span using a non-colliding backtick delimiter.
+ */
+export function formatInlineCode(value: string): string {
+  const singleLine = value.replace(/\r?\n/g, ' ').trim();
+  const longestRun = (singleLine.match(/`+/g) ?? []).reduce(
+    (max, run) => Math.max(max, run.length),
+    0
+  );
+  const fence = '`'.repeat(longestRun + 1);
+  const needsPadding = singleLine.startsWith('`') || singleLine.endsWith('`');
+  return needsPadding ? `${fence} ${singleLine} ${fence}` : `${fence}${singleLine}${fence}`;
+}
+
+/**
+ * Sort findings deterministically by severity (`critical` -> `high` -> `medium`),
+ * then `relativePath`, `line`, `column`, `ruleId`, and `filePath`.
+ */
+export function sortFindingsByPriority(findings: readonly Finding[]): Finding[] {
+  return [...findings].sort((a, b) => {
+    const sevDiff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+    if (sevDiff !== 0) {
+      return sevDiff;
+    }
+    if (a.relativePath !== b.relativePath) {
+      return a.relativePath < b.relativePath ? -1 : 1;
+    }
+    if (a.line !== b.line) {
+      return a.line - b.line;
+    }
+    if (a.column !== b.column) {
+      return a.column - b.column;
+    }
+    if (a.ruleId !== b.ruleId) {
+      return a.ruleId < b.ruleId ? -1 : 1;
+    }
+    if (a.filePath !== b.filePath) {
+      return a.filePath < b.filePath ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
+function extractHowToFixSection(fixPrompt: string): string | undefined {
+  const match = fixPrompt.match(
+    /(?:^|\r?\n)###\s+How to Fix\s*\r?\n([\s\S]*?)(?=\r?\n###\s+|\r?\nPlease update\s+`|$)/
+  );
+  const body = match?.[1]?.trim();
+  return body && body.length > 0 ? body : undefined;
+}
+
+/**
+ * Resolve the concise remediation guidance for a finding from the rule catalog,
+ * falling back to the `### How to Fix` section of `finding.fixPrompt` or `finding.message`.
+ */
+export function resolveFindingRemediation(finding: Finding): string {
+  const ruleTemplate = getRuleById(finding.ruleId)?.fixPromptTemplate?.trim();
+  if (ruleTemplate) {
+    return ruleTemplate;
+  }
+  const extracted = extractHowToFixSection(finding.fixPrompt);
+  if (extracted) {
+    return extracted;
+  }
+  const fallbackPrompt = finding.fixPrompt.trim();
+  if (fallbackPrompt) {
+    return fallbackPrompt;
+  }
+  return finding.message.trim();
+}
+
+/**
+ * Resolve the root cause explanation for a finding.
+ */
+export function resolveFindingRootCause(finding: Finding): string {
+  const explanation = finding.explanation.trim();
+  if (explanation) {
+    return explanation;
+  }
+  return finding.message.trim();
 }
 
 /**
@@ -241,4 +336,80 @@ export function buildFixPrompt(params: BuildFixPromptParams): string {
   );
 
   return sections.join('\n');
+}
+
+/**
+ * Build a combined, secret-redacted master AI fix prompt covering all findings
+ * from a ShipSafe scan result, ordered strictly by severity (`CRITICAL` -> `HIGH` -> `MEDIUM`).
+ */
+export function buildMasterFixPrompt(scanResult: ScanResult): string {
+  const { findings, score } = scanResult;
+  const verdict = getScoreVerdict(score.score);
+
+  if (findings.length === 0) {
+    return redactSecrets(
+      [
+        'ShipSafe Security Scan: No security vulnerabilities detected.',
+        '',
+        `- **Launch Readiness Score**: ${score.score}/100 (${verdict.label})`,
+        `- **Files Scanned**: ${scanResult.filesScanned}`,
+        '- **Findings**: 0 total (0 critical, 0 high, 0 medium)',
+        '',
+        'Your workspace is clean — no remediation is required.',
+      ].join('\n')
+    );
+  }
+
+  const orderedFindings = sortFindingsByPriority(findings);
+  const lines: string[] = [
+    '# ShipSafe Master AI Fix Prompt',
+    '',
+    `- **Launch Readiness Score**: ${score.score}/100 (${verdict.label})`,
+    `- **Findings**: ${score.totalFindings} total (${score.criticalCount} critical, ${score.highCount} high, ${score.mediumCount} medium)`,
+    `- **Files Scanned**: ${scanResult.filesScanned}`,
+    '',
+    '## Instructions for Cursor Composer / Claude Code / ChatGPT',
+    '- Fix every listed vulnerability in strict priority order (`CRITICAL` -> `HIGH` -> `MEDIUM`) without breaking existing app functionality.',
+    '- Move hardcoded secrets and credentials into server-side environment variables (`process.env.*`).',
+    '- Ensure `.env` (and `.env*.local`) is excluded in `.gitignore`, keeping only placeholder templates in `.env.example`.',
+    '- Never prefix secret environment variables with `NEXT_PUBLIC_` or `VITE_` so secrets are never exposed to client bundles.',
+  ];
+
+  let itemNumber = 0;
+
+  for (const severity of SEVERITY_SECTIONS) {
+    const group = orderedFindings.filter((finding) => finding.severity === severity);
+    if (group.length === 0) {
+      continue;
+    }
+
+    lines.push('', `## ${severity.toUpperCase()}`);
+
+    for (const finding of group) {
+      itemNumber++;
+      const safeLine = Math.max(1, Math.floor(finding.line));
+      const safeSnippet = redactSecrets(finding.snippet.trim());
+      const fence = chooseFence(safeSnippet);
+      const safeTitle = finding.title.replace(/\r?\n/g, ' ').trim();
+      const rootCause = redactSecrets(resolveFindingRootCause(finding))
+        .replace(/\r?\n/g, ' ')
+        .trim();
+      const remediation = redactSecrets(resolveFindingRemediation(finding))
+        .replace(/\r?\n/g, ' ')
+        .trim();
+
+      lines.push(
+        '',
+        `### ${itemNumber}. [${finding.ruleId}] ${safeTitle}`,
+        `- **File**: ${formatInlineCode(finding.relativePath)} (line ${safeLine})`,
+        fence,
+        safeSnippet || '(line content unavailable)',
+        fence,
+        `- **Root Cause**: ${rootCause}`,
+        `- **Remediation**: ${remediation}`
+      );
+    }
+  }
+
+  return redactSecrets(lines.join('\n').trimEnd());
 }

@@ -125,6 +125,10 @@ export class MockUri {
     return new MockUri('file', resolved, `file://${encoded}`);
   }
 
+  static joinPath(base: MockUri, ...pathSegments: string[]): MockUri {
+    return MockUri.file(path.join(base.fsPath, ...pathSegments));
+  }
+
   private constructor(
     public readonly scheme: string,
     public readonly fsPath: string,
@@ -193,9 +197,81 @@ export interface MockTextDocument {
   fileName: string;
 }
 
+export class MockSelection extends MockRange {
+  public readonly anchor: MockPosition;
+  public readonly active: MockPosition;
+
+  constructor(
+    anchorOrLine: MockPosition | number,
+    activeOrChar: MockPosition | number,
+    activeLine?: number,
+    activeChar?: number
+  ) {
+    if (typeof anchorOrLine === 'number' && typeof activeOrChar === 'number') {
+      const anchor = new MockPosition(anchorOrLine, activeOrChar);
+      const active = new MockPosition(activeLine ?? anchorOrLine, activeChar ?? activeOrChar);
+      super(anchor, active);
+      this.anchor = anchor;
+      this.active = active;
+    } else {
+      const anchor = anchorOrLine as MockPosition;
+      const active = activeOrChar as MockPosition;
+      super(anchor, active);
+      this.anchor = anchor;
+      this.active = active;
+    }
+  }
+}
+
+export const MockTextEditorRevealType = {
+  Default: 0,
+  InCenter: 1,
+  InCenterIfOutsideViewport: 2,
+  AtTop: 3,
+} as const;
+
 export interface MockTextEditor {
   document: MockTextDocument;
-  selection: { active: MockPosition };
+  selection: { active: MockPosition; start?: MockPosition; end?: MockPosition };
+  revealedRanges?: Array<{ range: MockRange; revealType?: number }>;
+  revealRange?: (range: MockRange, revealType?: number) => void;
+}
+
+export interface MockWebview {
+  readonly cspSource: string;
+  options: { enableScripts?: boolean; localResourceRoots?: readonly MockUri[] };
+  html: string;
+  readonly postedMessages: unknown[];
+  postMessage(message: unknown): Promise<boolean>;
+  onDidReceiveMessage: (listener: Listener<unknown>) => { dispose(): void };
+  fireMessage(message: unknown): void;
+  asWebviewUri(uri: MockUri): MockUri;
+}
+
+export interface MockWebviewView {
+  readonly viewType: string;
+  readonly webview: MockWebview;
+  title?: string;
+  description?: string;
+  visible: boolean;
+  disposed: boolean;
+  readonly showCalls: Array<{ preserveFocus?: boolean }>;
+  show(preserveFocus?: boolean): void;
+  onDidDispose: (listener: Listener<void>) => { dispose(): void };
+  fireDispose(): void;
+}
+
+export interface MockWebviewViewProviderRegistration {
+  readonly viewId: string;
+  readonly provider: {
+    resolveWebviewView(
+      webviewView: MockWebviewView,
+      context: unknown,
+      token: unknown
+    ): void | Promise<void>;
+  };
+  readonly options?: { webviewOptions?: { retainContextWhenHidden?: boolean } };
+  disposed: boolean;
 }
 
 type Listener<T> = (event: T) => void;
@@ -228,13 +304,22 @@ export interface MockVscodeState {
   activeTextEditor: MockTextEditor | undefined;
   scanOnSave: boolean;
   clipboardText: string;
+  saveDialogTarget: MockUri | undefined;
+  saveDialogCalls: unknown[];
+  writtenFiles: Array<{ uri: MockUri; content: string }>;
+  openedDocuments: unknown[];
+  shownDocuments: unknown[];
+  shownEditors: MockTextEditor[];
   infoMessages: string[];
   errorMessages: string[];
   commands: Map<string, (...args: unknown[]) => unknown>;
+  executedCommands: Array<{ command: string; args: unknown[] }>;
   diagnosticCollections: MockDiagnosticCollection[];
   statusBarItems: MockStatusBarItem[];
   outputChannels: MockOutputChannel[];
   codeActionRegistrations: Array<{ selector: unknown; provider: unknown; metadata: unknown }>;
+  webviewViewProviders: MockWebviewViewProviderRegistration[];
+  webviewViews: MockWebviewView[];
   saveEmitter: MockEmitter<MockTextDocument>;
   closeEmitter: MockEmitter<MockTextDocument>;
 }
@@ -244,13 +329,22 @@ const state: MockVscodeState = {
   activeTextEditor: undefined,
   scanOnSave: true,
   clipboardText: '',
+  saveDialogTarget: undefined,
+  saveDialogCalls: [],
+  writtenFiles: [],
+  openedDocuments: [],
+  shownDocuments: [],
+  shownEditors: [],
   infoMessages: [],
   errorMessages: [],
   commands: new Map(),
+  executedCommands: [],
   diagnosticCollections: [],
   statusBarItems: [],
   outputChannels: [],
   codeActionRegistrations: [],
+  webviewViewProviders: [],
+  webviewViews: [],
   saveEmitter: new MockEmitter<MockTextDocument>(),
   closeEmitter: new MockEmitter<MockTextDocument>(),
 };
@@ -260,13 +354,22 @@ export function resetMockVscode(): MockVscodeState {
   state.activeTextEditor = undefined;
   state.scanOnSave = true;
   state.clipboardText = '';
+  state.saveDialogTarget = undefined;
+  state.saveDialogCalls.length = 0;
+  state.writtenFiles.length = 0;
+  state.openedDocuments.length = 0;
+  state.shownDocuments.length = 0;
+  state.shownEditors.length = 0;
   state.infoMessages.length = 0;
   state.errorMessages.length = 0;
   state.commands.clear();
+  state.executedCommands.length = 0;
   state.diagnosticCollections.length = 0;
   state.statusBarItems.length = 0;
   state.outputChannels.length = 0;
   state.codeActionRegistrations.length = 0;
+  state.webviewViewProviders.length = 0;
+  state.webviewViews.length = 0;
   state.saveEmitter.clear();
   state.closeEmitter.clear();
   return state;
@@ -276,9 +379,77 @@ export function getMockVscodeState(): MockVscodeState {
   return state;
 }
 
+export function createMockWebviewView(
+  viewType = 'shipsafe.dashboard',
+  cspSource = 'vscode-webview://shipsafe-test-csp'
+): MockWebviewView {
+  const receiveEmitter = new MockEmitter<unknown>();
+  const disposeEmitter = new MockEmitter<void>();
+  const postedMessages: unknown[] = [];
+
+  const webview: MockWebview = {
+    cspSource,
+    options: {},
+    html: '',
+    postedMessages,
+    async postMessage(message: unknown): Promise<boolean> {
+      postedMessages.push(message);
+      return true;
+    },
+    onDidReceiveMessage: receiveEmitter.event,
+    fireMessage(message: unknown): void {
+      receiveEmitter.fire(message);
+    },
+    asWebviewUri(uri: MockUri): MockUri {
+      return uri;
+    },
+  };
+
+  const view: MockWebviewView = {
+    viewType,
+    webview,
+    visible: true,
+    disposed: false,
+    showCalls: [],
+    show(preserveFocus?: boolean): void {
+      view.showCalls.push({ preserveFocus });
+    },
+    onDidDispose: disposeEmitter.event,
+    fireDispose(): void {
+      if (view.disposed) {
+        return;
+      }
+      view.disposed = true;
+      disposeEmitter.fire();
+      receiveEmitter.clear();
+      disposeEmitter.clear();
+    },
+  };
+
+  state.webviewViews.push(view);
+  return view;
+}
+
+export async function resolveMockWebviewView(
+  viewId = 'shipsafe.dashboard',
+  cspSource = 'vscode-webview://shipsafe-test-csp'
+): Promise<MockWebviewView> {
+  const registration = state.webviewViewProviders.find(
+    (entry) => entry.viewId === viewId && !entry.disposed
+  );
+  if (!registration) {
+    throw new Error(`No active WebviewViewProvider registered for "${viewId}"`);
+  }
+  const view = createMockWebviewView(viewId, cspSource);
+  await registration.provider.resolveWebviewView(view, {}, {});
+  return view;
+}
+
 const mockVscodeModule = {
   Position: MockPosition,
   Range: MockRange,
+  Selection: MockSelection,
+  TextEditorRevealType: MockTextEditorRevealType,
   DiagnosticSeverity: MockDiagnosticSeverity,
   Diagnostic: MockDiagnostic,
   CodeActionKind: MockCodeActionKind,
@@ -423,6 +594,47 @@ const mockVscodeModule = {
       state.errorMessages.push(message);
       return Promise.resolve(undefined);
     },
+    showSaveDialog(options?: unknown): Promise<MockUri | undefined> {
+      state.saveDialogCalls.push(options);
+      return Promise.resolve(state.saveDialogTarget);
+    },
+    showTextDocument(
+      document: unknown,
+      options?: { selection?: MockRange }
+    ): Promise<MockTextEditor> {
+      state.shownDocuments.push(document);
+      const revealedRanges: Array<{ range: MockRange; revealType?: number }> = [];
+      const initialStart = options?.selection?.start ?? new MockPosition(0, 0);
+      const initialEnd = options?.selection?.end ?? initialStart;
+      const editor: MockTextEditor = {
+        document: document as MockTextDocument,
+        selection: new MockSelection(initialStart, initialEnd),
+        revealedRanges,
+        revealRange(range: MockRange, revealType?: number): void {
+          revealedRanges.push({ range, revealType });
+        },
+      };
+      state.shownEditors.push(editor);
+      return Promise.resolve(editor);
+    },
+    registerWebviewViewProvider(
+      viewId: string,
+      provider: MockWebviewViewProviderRegistration['provider'],
+      options?: MockWebviewViewProviderRegistration['options']
+    ): { dispose(): void } {
+      const entry: MockWebviewViewProviderRegistration = {
+        viewId,
+        provider,
+        options,
+        disposed: false,
+      };
+      state.webviewViewProviders.push(entry);
+      return {
+        dispose: () => {
+          entry.disposed = true;
+        },
+      };
+    },
   },
   commands: {
     registerCommand(
@@ -436,10 +648,33 @@ const mockVscodeModule = {
         },
       };
     },
+    async executeCommand(command: string, ...args: unknown[]): Promise<unknown> {
+      state.executedCommands.push({ command, args });
+      const handler = state.commands.get(command);
+      if (handler) {
+        return await handler(...args);
+      }
+      return undefined;
+    },
   },
   workspace: {
     get workspaceFolders() {
       return state.workspaceFolders;
+    },
+    fs: {
+      async writeFile(uri: MockUri, content: Uint8Array): Promise<void> {
+        state.writtenFiles.push({
+          uri,
+          content: Buffer.from(content).toString('utf8'),
+        });
+      },
+    },
+    async openTextDocument(target: unknown): Promise<unknown> {
+      state.openedDocuments.push(target);
+      if (target instanceof MockUri) {
+        return { uri: target, fileName: target.fsPath };
+      }
+      return target;
     },
     getWorkspaceFolder(uri: MockUri): MockWorkspaceFolder | undefined {
       const target = uri.fsPath.toLowerCase();

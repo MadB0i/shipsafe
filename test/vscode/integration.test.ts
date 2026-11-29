@@ -475,4 +475,82 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     assert.equal(statusItem.disposed, true);
     assert.equal(output.disposed, true);
   });
+
+  it('copies combined master fix prompt and exports redacted Markdown report via commands', async () => {
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-ext-report-'));
+    const srcDir = path.join(tempRoot, 'src');
+    await fs.mkdir(srcDir, { recursive: true });
+
+    const secret = ['sk', 'proj', 'ReportIntegrationSecretKey123456'].join('-');
+    const fileA = path.join(srcDir, 'ai.ts');
+    await fs.writeFile(fileA, `export const key = "${secret}";\n`, 'utf8');
+
+    const state = getMockVscodeState();
+    state.workspaceFolders = [
+      {
+        uri: MockUri.file(tempRoot),
+        name: 'shipsafe-report-test',
+        index: 0,
+      },
+    ];
+    const reportUri = MockUri.file(path.join(tempRoot, 'SHIPSAFE-REPORT.md'));
+    state.saveDialogTarget = reportUri;
+
+    activate({ subscriptions: [] } as unknown as vscode.ExtensionContext);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    // 1. Copy All AI Fix Prompts
+    const copyAllCmd = state.commands.get('shipsafe.copyAllFixPrompts');
+    assert.ok(copyAllCmd);
+    await copyAllCmd();
+
+    assert.equal(state.clipboardText.includes(secret), false);
+    assert.match(state.clipboardText, /## CRITICAL/);
+    assert.match(state.clipboardText, /### 1\. \[SS-SEC-001\]/);
+    assert.match(state.clipboardText, /sk-proj-\*\*\*REDACTED\*\*\*/);
+
+    // 2. Export Markdown Security Report
+    const exportCmd = state.commands.get('shipsafe.exportReport');
+    assert.ok(exportCmd);
+    await exportCmd();
+
+    assert.equal(state.writtenFiles.length, 1);
+    const written = state.writtenFiles[0];
+    assert.equal(written.uri.fsPath, reportUri.fsPath);
+    assert.equal(written.content.includes(secret), false);
+    assert.match(written.content, /^# ShipSafe Security Report/m);
+    assert.match(written.content, /\| Launch Readiness Score \| \*\*80\/100\*\* \|/);
+    assert.match(written.content, /- \[ \] \*\*\[CRITICAL\] `SS-SEC-001`/);
+    assert.ok(
+      written.content
+        .trimEnd()
+        .endsWith('Generated locally by ShipSafe — Zero code left your machine.')
+    );
+    assert.equal(state.shownDocuments.length, 1);
+
+    // 3. Re-scan after single-file fix and verify clean copyAll + clean report
+    await fs.writeFile(fileA, 'export const key = process.env.OPENAI_API_KEY;\n', 'utf8');
+    state.activeTextEditor = {
+      document: { uri: MockUri.file(fileA), fileName: fileA },
+      selection: { active: new MockPosition(0, 0) },
+    };
+    const scanFileCmd = state.commands.get('shipsafe.scanCurrentFile');
+    assert.ok(scanFileCmd);
+    await scanFileCmd();
+
+    state.clipboardText = '';
+    await copyAllCmd();
+    assert.equal(state.clipboardText, '');
+    assert.ok(
+      state.infoMessages.some((m) =>
+        m.includes('ShipSafe: No security findings to copy — your workspace is clean.')
+      )
+    );
+
+    state.saveDialogTarget = MockUri.file(path.join(tempRoot, 'SHIPSAFE-CLEAN.md'));
+    await exportCmd();
+    assert.equal(state.writtenFiles.length, 2);
+    assert.match(state.writtenFiles[1].content, /All clear — 0 security issues detected\./);
+    assert.match(state.writtenFiles[1].content, /READY TO SHIP/);
+  });
 });
