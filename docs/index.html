@@ -183,11 +183,18 @@
 
     /* Hero */
     .hero {
-      padding: 64px 0 56px;
+      padding: 56px 0 64px;
       display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 44px;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: 48px;
       align-items: center;
+    }
+
+    @media (min-width: 881px) {
+      .hero {
+        min-height: calc(100vh - 61px);
+        padding: 40px 0 56px;
+      }
     }
 
     .eyebrow {
@@ -214,17 +221,19 @@
 
     h1 {
       margin: 0 0 16px;
-      font-size: clamp(32px, 4.2vw, 48px);
-      line-height: 1.1;
-      letter-spacing: -0.03em;
-      font-weight: 800;
+      font-size: clamp(32px, 3.75vw, 44px);
+      line-height: 1.08;
+      letter-spacing: -0.032em;
+      font-weight: 700;
+      text-wrap: balance;
     }
 
     .hero-sub {
-      margin: 0 0 28px;
-      font-size: 16px;
+      margin: 0 0 26px;
+      font-size: 15.5px;
+      line-height: 1.55;
       color: var(--ink-muted);
-      max-width: 54ch;
+      max-width: 50ch;
     }
 
     .hero-ctas {
@@ -286,6 +295,38 @@
       background: rgba(255, 255, 255, 0.04);
     }
 
+    .hud-mode-switch {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .hud-mode-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .hud-mode-btn:hover {
+      color: var(--ink);
+    }
+
+    .hud-mode-btn.is-active {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--ink);
+    }
+
     .hud-score-card {
       position: relative;
       display: flex;
@@ -297,6 +338,18 @@
       background:
         radial-gradient(80% 100% at 50% 0%, rgba(244, 63, 94, 0.16), transparent 72%),
         var(--bg-surface);
+      transition: background 240ms ease, border-color 240ms ease;
+    }
+
+    .hud-score-card.is-safe {
+      background:
+        radial-gradient(80% 100% at 50% 0%, rgba(16, 185, 129, 0.15), transparent 72%),
+        var(--bg-surface);
+      border-color: rgba(16, 185, 129, 0.25);
+    }
+
+    .hud-arc {
+      transition: stroke-dashoffset 420ms cubic-bezier(0.16, 1, 0.3, 1), stroke 240ms ease;
     }
 
     .hud-gauge {
@@ -457,15 +510,91 @@
       color: var(--ink);
     }
 
+    .hud-verdict.is-safe {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+
+    .hud-verdict.is-safe .hud-pulse-dot {
+      background: var(--safe);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+      animation: none;
+    }
+
     .hud-fix-pill {
+      appearance: none;
+      font-family: var(--font-sans);
       font-size: 10px;
       font-weight: 600;
-      padding: 3px 8px;
+      padding: 3px 9px;
       border-radius: var(--radius-pill);
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.14);
       color: var(--ink);
       white-space: nowrap;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .hud-fix-pill:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .hud-fix-pill.is-copied {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.42);
+    }
+
+    .hud-safe-card {
+      padding: 26px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      background: var(--bg-surface);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-safe-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-pill);
+      background: rgba(16, 185, 129, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2px;
+    }
+
+    .hud-safe-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .hud-safe-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .hud-toast {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.26);
+      border-radius: var(--radius-sm);
+      padding: 6px 9px;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     .hud-path {
@@ -835,7 +964,7 @@
         <a class="hide-sm" href="#rules">Rules</a>
         <a class="hide-sm" href="#pricing">Pricing</a>
         <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a class="btn btn-primary btn-sm" href="#install">Install Free</a>
+        <a class="btn btn-ghost btn-sm" href="#install">Get Extension</a>
       </nav>
     </div>
   </header>
@@ -865,7 +994,7 @@
         </div>
       </div>
 
-      <!-- Static Tactical Security HUD Mockup -->
+      <!-- Interactive Tactical Security HUD Preview -->
       <aside class="hud-shell" aria-label="ShipSafe Tactical Security HUD preview">
         <div class="hud-topbar">
           <span class="hud-title">
@@ -880,12 +1009,15 @@
             ShipSafe
             <span class="hud-pill">LOCAL</span>
           </span>
-          <span class="hud-pill">Rescan</span>
+          <div class="hud-mode-switch" role="tablist" aria-label="HUD scan state">
+            <button type="button" class="hud-mode-btn is-active" id="hudModeScan" role="tab" aria-selected="true">0/100 Scan</button>
+            <button type="button" class="hud-mode-btn" id="hudModeSafe" role="tab" aria-selected="false">100/100 Fixed</button>
+          </div>
         </div>
 
-        <div class="hud-score-card">
+        <div class="hud-score-card" id="hudScoreCard">
           <div class="hud-gauge">
-            <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Score 0 out of 100">
+            <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Launch Readiness Score gauge">
               <circle
                 cx="38"
                 cy="38"
@@ -898,6 +1030,8 @@
                 transform="rotate(150 38 38)"
               />
               <circle
+                id="hudArc"
+                class="hud-arc"
                 cx="38"
                 cy="38"
                 r="30"
@@ -911,53 +1045,68 @@
               />
             </svg>
             <div class="hud-gauge-center">
-              <span class="hud-score-num">0</span>
+              <span class="hud-score-num" id="hudScoreNum">0</span>
               <span class="hud-score-denom">/100</span>
             </div>
           </div>
 
           <div class="hud-telemetry">
-            <span class="hud-verdict"><span class="hud-pulse-dot" aria-hidden="true"></span>DO NOT SHIP</span>
-            <div class="hud-sev-bar" aria-hidden="true">
-              <span class="hud-sev-crit"></span>
-              <span class="hud-sev-high"></span>
-              <span class="hud-sev-med"></span>
+            <span class="hud-verdict" id="hudVerdict"><span class="hud-pulse-dot" aria-hidden="true"></span><span id="hudVerdictText">DO NOT SHIP</span></span>
+            <div class="hud-sev-bar" id="hudSevBar" aria-hidden="true">
+              <span class="hud-sev-crit" id="hudBarCrit"></span>
+              <span class="hud-sev-high" id="hudBarHigh"></span>
+              <span class="hud-sev-med" id="hudBarMed"></span>
             </div>
-            <div class="hud-meta">10 files · 9ms · 0 bytes sent</div>
+            <div class="hud-meta" id="hudMeta">10 files · 9ms · 0 bytes sent</div>
           </div>
         </div>
 
-        <div class="hud-actions">
-          <span class="hud-cta">✦ Copy All AI Fixes</span>
+        <div class="hud-actions" id="hudActionsRow">
+          <button type="button" class="hud-cta" style="border:0;font-family:inherit;cursor:pointer;" data-copy-label="✦ Copy All AI Fixes" data-toast="Copied prioritized prompt (sk-proj-***REDACTED***) · 0 secrets leaked">✦ Copy All AI Fixes</button>
           <span class="hud-ghost">Export .md</span>
         </div>
 
-        <div class="hud-card">
-          <div class="hud-card-meta">
-            <span><strong style="color:#fda4af;">● CRIT</strong> · SS-SEC-001</span>
-            <span>▾</span>
+        <div class="hud-toast" id="hudToast" hidden></div>
+
+        <div id="hudDangerCards" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="hud-card">
+            <div class="hud-card-meta">
+              <span><strong style="color:#fda4af;">● CRIT</strong> · SS-SEC-001</span>
+              <span>▾</span>
+            </div>
+            <div class="hud-card-row">
+              <span class="hud-card-title">Hardcoded OpenAI API Key</span>
+              <button type="button" class="hud-fix-pill" data-copy-label="✦ Copy Fix" data-toast="Copied prompt for src/lib/aiClients.ts:5 · key masked (sk-proj-***REDACTED***)">✦ Copy Fix</button>
+            </div>
+            <div class="hud-path">src/lib/aiClients.ts:5</div>
+            <div class="hud-code">
+              apiKey: 'sk-proj-<span class="redacted-pill">REDACTED</span>',
+            </div>
           </div>
-          <div class="hud-card-row">
-            <span class="hud-card-title">Hardcoded OpenAI API Key</span>
-            <span class="hud-fix-pill">✦ Copy Fix</span>
-          </div>
-          <div class="hud-path">src/lib/aiClients.ts:5</div>
-          <div class="hud-code">
-            apiKey: 'sk-proj-<span class="redacted-pill">REDACTED</span>',
+
+          <div class="hud-card is-pro">
+            <div class="hud-card-meta">
+              <span><strong style="color:#fcd34d;">● HIGH</strong> · SS-CFG-004 <span class="pro-pill">PRO</span></span>
+              <span>▸</span>
+            </div>
+            <div class="hud-card-row">
+              <span class="hud-card-title">Supabase RLS Disabled or Permissive Policy</span>
+              <button type="button" class="hud-fix-pill" data-copy-label="✦ Copy Fix" data-toast="Copied Supabase RLS fix prompt for 001_init.sql:6 · 0 bytes sent">✦ Copy Fix</button>
+            </div>
+            <div class="hud-path">supabase/migrations/001_init.sql:6</div>
+            <div class="hud-code">ALTER TABLE public.user_profiles DISABLE ROW LEVEL SECURITY;</div>
           </div>
         </div>
 
-        <div class="hud-card is-pro">
-          <div class="hud-card-meta">
-            <span><strong style="color:#fcd34d;">● HIGH</strong> · SS-CFG-004 <span class="pro-pill">PRO</span></span>
-            <span>▸</span>
+        <div class="hud-safe-card" id="hudSafeCard" hidden>
+          <div class="hud-safe-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z" stroke="#10b981" stroke-width="1.8" />
+              <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
+            </svg>
           </div>
-          <div class="hud-card-row">
-            <span class="hud-card-title">Supabase RLS Disabled or Permissive Policy</span>
-            <span class="hud-fix-pill">✦ Copy Fix</span>
-          </div>
-          <div class="hud-path">supabase/migrations/001_init.sql:6</div>
-          <div class="hud-code">ALTER TABLE public.user_profiles DISABLE ROW LEVEL SECURITY;</div>
+          <div class="hud-safe-title">All clear — Ready to ship</div>
+          <div class="hud-safe-sub">100% local scan · 0 issues detected</div>
         </div>
       </aside>
     </section>
@@ -1129,5 +1278,82 @@
       </div>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      var scanBtn = document.getElementById('hudModeScan');
+      var safeBtn = document.getElementById('hudModeSafe');
+      var scoreCard = document.getElementById('hudScoreCard');
+      var arc = document.getElementById('hudArc');
+      var scoreNum = document.getElementById('hudScoreNum');
+      var verdict = document.getElementById('hudVerdict');
+      var verdictText = document.getElementById('hudVerdictText');
+      var barCrit = document.getElementById('hudBarCrit');
+      var barHigh = document.getElementById('hudBarHigh');
+      var barMed = document.getElementById('hudBarMed');
+      var meta = document.getElementById('hudMeta');
+      var actionsRow = document.getElementById('hudActionsRow');
+      var dangerCards = document.getElementById('hudDangerCards');
+      var safeCard = document.getElementById('hudSafeCard');
+      var toast = document.getElementById('hudToast');
+      var toastTimer = null;
+
+      function setHudMode(isSafe) {
+        scanBtn.classList.toggle('is-active', !isSafe);
+        safeBtn.classList.toggle('is-active', isSafe);
+        scanBtn.setAttribute('aria-selected', String(!isSafe));
+        safeBtn.setAttribute('aria-selected', String(isSafe));
+
+        scoreCard.classList.toggle('is-safe', isSafe);
+        verdict.classList.toggle('is-safe', isSafe);
+        arc.setAttribute('stroke', isSafe ? '#10b981' : '#f43f5e');
+        arc.setAttribute('stroke-dashoffset', isSafe ? '0' : '115.61');
+        scoreNum.textContent = isSafe ? '100' : '0';
+        verdictText.textContent = isSafe ? 'READY TO SHIP' : 'DO NOT SHIP';
+        meta.textContent = isSafe ? '10 files · 7ms · 0 bytes sent' : '10 files · 9ms · 0 bytes sent';
+
+        if (isSafe) {
+          barCrit.style.width = '100%';
+          barCrit.style.background = '#10b981';
+          barHigh.style.width = '0%';
+          barMed.style.width = '0%';
+        } else {
+          barCrit.style.width = '';
+          barCrit.style.background = '';
+          barHigh.style.width = '';
+          barMed.style.width = '';
+        }
+
+        actionsRow.hidden = isSafe;
+        dangerCards.hidden = isSafe;
+        safeCard.hidden = !isSafe;
+        if (isSafe) {
+          toast.hidden = true;
+        }
+      }
+
+      if (scanBtn && safeBtn) {
+        scanBtn.addEventListener('click', function () { setHudMode(false); });
+        safeBtn.addEventListener('click', function () { setHudMode(true); });
+      }
+
+      var copyButtons = document.querySelectorAll('[data-copy-label]');
+      copyButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var orig = btn.getAttribute('data-copy-label');
+          btn.textContent = '✓ Copied';
+          btn.classList.add('is-copied');
+          toast.textContent = btn.getAttribute('data-toast') || 'Copied redacted fix prompt.';
+          toast.hidden = false;
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            btn.textContent = orig;
+            btn.classList.remove('is-copied');
+            toast.hidden = true;
+          }, 2200);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
