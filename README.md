@@ -16,12 +16,8 @@
 </p>
 
 <p>
-  <a href="https://madb0i.github.io/shipsafe/">
-    <img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=for-the-badge&logo=shield&logoColor=white" alt="Website & Live Preview" />
-  </a>
-  <a href="https://madb0i.github.io/shipsafe/#pricing">
-    <img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" />
-  </a>
+  <a href="https://madb0i.github.io/shipsafe/"><img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=for-the-badge" alt="Website & Live Preview" /></a>
+  <a href="https://madb0i.github.io/shipsafe/#pricing"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
 </p>
 
 <p>
@@ -136,7 +132,13 @@ existing behavior and never hardcoding secrets.
 | **Client-Ready `Export SHIPSAFE-REPORT.md`** *(ideal for freelancers & agencies)* | — | ✅ |
 | **1-Click Git Pre-Commit Security Guard** *(blocks staged secrets & `.env`)* | — | ✅ |
 
-**[Unlock ShipSafe Pro — $19 Lifetime (No Subscription) →](https://madb0i.github.io/shipsafe/#pricing)**
+<div align="center">
+  <a href="https://madb0i.github.io/shipsafe/#pricing">
+    <img src="https://img.shields.io/badge/Unlock_ShipSafe_Pro_%E2%80%94_%2419_Lifetime_%E2%86%92-10b981?style=for-the-badge" alt="Unlock ShipSafe Pro — $19 Lifetime" />
+  </a>
+  <br />
+  <sub>One-time payment · Instant license key · Up to 3 devices · No subscription</sub>
+</div>
 
 ---
 
