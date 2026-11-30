@@ -1,38 +1,102 @@
-# ShipSafe — 100% Local-First Security Scanner for Vibe-Coded Apps
+<div align="center">
 
-Catch leaked API keys, client-exposed `NEXT_PUBLIC_` / `VITE_` secrets, open Firebase/Supabase rules, and dangerous code patterns before you deploy — with a **0–100 Launch Readiness Score** and **1-click AI Fix Prompts** for Cursor, Claude, and GitHub Copilot.
+<img src="media/icon.png" alt="ShipSafe" width="76" />
 
-<!-- Demo GIF coming soon: ![ShipSafe Demo](media/demo.gif) -->
+# ShipSafe
+
+**Ship AI-built apps without leaking your keys.**
+
+*100% local VS Code & Cursor security scanner with a 0–100 Launch Readiness Score and secret-redacted 1-click AI Fix Prompts.*
+
+<p>
+  <img src="https://img.shields.io/badge/Privacy-100%25_Local_%C2%B7_0_Bytes_Sent-10b981?style=flat-square" alt="100% Local · 0 Bytes Sent" />
+  <img src="https://img.shields.io/badge/License-MIT-3f3f46?style=flat-square" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/Editors-VS_Code_%C2%B7_Cursor_%C2%B7_Windsurf-3f3f46?style=flat-square" alt="VS Code · Cursor · Windsurf" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero_Runtime_Deps-3f3f46?style=flat-square" alt="Zero Runtime Dependencies" />
+</p>
+
+<p>
+  <a href="https://madb0i.github.io/shipsafe/">Website</a> ·
+  <a href="#20-built-in-security-rules">Rules</a> ·
+  <a href="#free-vs-pro">Free vs Pro</a> ·
+  <a href="#privacy-guarantee">Privacy</a> ·
+  <a href="https://github.com/MadB0i/shipsafe">GitHub</a>
+</p>
+
+<!-- Marketplace badges: ready to enable once published on VS Code Marketplace & Open VSX -->
+<!--
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/shipsafe.shipsafe?style=flat-square&label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=shipsafe.shipsafe)
+[![Open VSX](https://img.shields.io/open-vsx/v/shipsafe/shipsafe?style=flat-square&label=Open%20VSX%20(Cursor%20%2F%20Windsurf))](https://open-vsx.org/extension/shipsafe/shipsafe)
+-->
+
+</div>
+
+<!-- Product screenshot slot: save media/preview.png and uncomment below to display in Storefronts & GitHub -->
+<!--
+![ShipSafe Tactical Security HUD](media/preview.png)
+-->
 
 ---
 
 ## Why ShipSafe?
 
-AI coding assistants move fast — and frequently drop hardcoded keys, `service_role` tokens, unignored `.env` files, or permissive database rules straight into your repo.
+AI coding assistants move fast — and routinely leave behind hardcoded API keys, `service_role` tokens, unignored `.env` files, permissive database rules, and client-exposed secrets. ShipSafe runs natively inside your editor with zero cloud dependencies:
 
-ShipSafe runs **entirely inside VS Code / Cursor** with zero cloud uploads and turns every security finding into a ready-to-paste fix prompt:
-
-1. **Scan in milliseconds** — Automatic scan on save (debounced 300 ms) plus full workspace audits from the ShipSafe Activity Bar HUD.
-2. **Launch Readiness Score (`0–100`)** — Starts at `100` and deducts `20` per `critical`, `10` per `high`, and `4` per `medium` finding (floored at `0`), giving you a clear pre-launch gate.
-3. **1-Click `Copy AI Fix Prompt`** — Click the lightbulb Quick Fix (`Ctrl+.` / `Cmd+.`) or the sidebar action to copy a secret-redacted, context-aware prompt straight into Cursor Chat, Claude, or Copilot.
-
----
-
-## 100% Local Privacy Promise
-
-Your source code and secrets **never leave your machine**:
-
-- **Zero code uploads** — All 20 detection rules, AST/syntax helpers, prompt generation, and Markdown report rendering run 100% locally in the extension host.
-- **Zero telemetry or analytics** — ShipSafe collects no usage metrics, crash reports, or file metadata.
-- **Offline scanner engine** — Works completely offline, in air-gapped environments, and on private client repositories.
-- **Secret-safe prompts & reports** — Detected secrets are automatically redacted (`***REDACTED***`) in AI Fix Prompts, `SHIPSAFE-REPORT.md`, and Pre-Commit Guard output.
-- **Optional Pro licensing** — The only network request ShipSafe can ever make is a single HTTPS call to validate or activate a Pro license key when you explicitly choose **Activate Pro License** (stored securely in VS Code `SecretStorage`).
+- **Built for the Vibe-Coding Stack:** Detects OpenAI, Anthropic, Stripe, AWS, Supabase, Google/Gemini/Firebase, GitHub, Slack, and Discord secrets alongside `NEXT_PUBLIC_` / `VITE_` exposures, open Firebase/Supabase RLS rules, XSS sinks, and command injection.
+- **Secret-Redacted AI Fix Prompts:** 1 click copies a structured prompt for Cursor, Claude, or Copilot — with real keys automatically masked (for example, `sk_live_***REDACTED***`) so you never paste production credentials into an AI chat.
+- **100% Local, Sub-50ms Scans:** Runs entirely on your machine (`<50ms` save scans, debounced 300ms) in a single `158 KB` bundle with zero runtime dependencies. No GitHub OAuth, no cloud upload, no account required.
+- **Pre-Commit Git Guard (Pro):** Installs a local `.git/hooks/pre-commit` guard that blocks accidental commits containing live keys or active `.env` files before they ever enter git history.
 
 ---
 
-## Complete 20-Rule Reference
+## What `✦ Copy Fix` Generates
 
-### Secret & Credential Detection (`SS-SEC-001` – `SS-SEC-010`)
+Click **✦ Copy Fix** in the sidebar HUD or press `Ctrl+.` / `Cmd+.` on any squiggly diagnostic to copy a redacted remediation prompt straight to your clipboard:
+
+````markdown
+Fix the following security vulnerability detected by ShipSafe:
+
+- **Rule**: `[SS-SEC-003]` Hardcoded Stripe Live Secret or Restricted Key (CRITICAL)
+- **File**: `src/lib/stripe.ts` (line 4)
+
+### Flagged Code (redacted)
+```
+const stripeKey = "sk_live_***REDACTED***";
+```
+
+### Why This Is Risky
+Stripe live secret (`sk_live_`) and restricted (`rk_live_`) keys grant live payment, refund, and customer PII access. Never commit them or ship them to client code.
+
+### How to Fix
+Replace the hardcoded Stripe live key with `process.env.STRIPE_SECRET_KEY` on a trusted backend route, never expose it with `NEXT_PUBLIC_` or `VITE_`, and roll the key immediately in your Stripe Dashboard.
+
+Please update `src/lib/stripe.ts` around line 4 to fix this issue securely while preserving existing functionality and never hardcoding secrets.
+````
+
+---
+
+## Free vs Pro
+
+The core scanner is **MIT-licensed open source**. Pro unlocks team-ready workflows and pre-commit protection for a **one-time $19 license** — no subscriptions, no telemetry.
+
+| Capability | Free (`$0` forever · MIT Open Core) | Pro (`$19` One-Time Lifetime · up to 3 devices) |
+| --- | --- | --- |
+| **Launch Readiness Score (`0–100`)** & Sidebar HUD | Included | Included |
+| **Inline Diagnostics** & **1-Click `Copy AI Fix Prompt`** | Included (12 Free rules) | Included (All 20 rules) |
+| **Automatic Scan on Save** (debounced 300ms) & Status Bar | Included | Included |
+| **Core Secret & Misconfig Rules (`12` rules)** | Included | Included |
+| **Pro Secret & Code-Execution Rules (`8` rules)** | Locked (`SS-SEC-007/009/010`, `SS-CFG-004/005/008/009/010`) | Unlocked |
+| **Copy All AI Fixes** (prioritized master prompt across findings) | — | Included |
+| **Export `SHIPSAFE-REPORT.md`** (secret-redacted audit report) | — | Included |
+| **Local Git Pre-Commit Security Guard** (`pre-commit` hook) | — | Included |
+
+---
+
+## 20 Built-in Security Rules
+
+Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per `high`, and `4` per `medium` finding (clamped at `0`).
+
+### Secrets & Credentials (`SS-SEC-001` – `SS-SEC-010`)
 
 | Rule ID | Title | Severity | Tier |
 | --- | --- | --- | --- |
@@ -47,7 +111,7 @@ Your source code and secrets **never leave your machine**:
 | `SS-SEC-009` | Exposed Private Key Block | `critical` | Pro |
 | `SS-SEC-010` | Hardcoded Slack or Discord Webhook / Bot Token | `high` | Pro |
 
-### Security Misconfigurations (`SS-CFG-001` – `SS-CFG-010`)
+### AI-App Misconfigurations (`SS-CFG-001` – `SS-CFG-010`)
 
 | Rule ID | Title | Severity | Tier |
 | --- | --- | --- | --- |
@@ -64,53 +128,56 @@ Your source code and secrets **never leave your machine**:
 
 ---
 
-## Free vs Pro (`$19 One-Time`)
+## Quick Start & Commands
 
-No subscriptions — pay once, use locally forever.
+1. **Install ShipSafe** in VS Code, Cursor, or Windsurf (`vscode >= 1.85.0`).
+2. **Open any project** — ShipSafe runs an automatic local workspace scan on startup and scans active files on save.
+3. **Review & fix** — Click the **ShipSafe** shield in the Activity Bar (or the Status Bar score) to jump to findings or click **✦ Copy Fix** (`Ctrl+.` / `Cmd+.`).
 
-| Feature | Free | Pro (`$19 One-Time`) |
+### Command Palette & Settings
+
+| Command / Setting | ID | Description |
 | --- | --- | --- |
-| 12 core secret & misconfiguration rules | Included | Included |
-| Launch Readiness Score (`0–100`) & Sidebar HUD | Included | Included |
-| Inline Diagnostics & `Copy AI Fix Prompt` Quick Fix | Included | Included |
-| Automatic scan on save & Status Bar indicator | Included | Included |
-| **8 Pro rules** (`SS-SEC-007/009/010`, `SS-CFG-004/005/008/009/010`) | — | Unlocked |
-| **Copy All AI Fixes** (master remediation prompt for all findings) | — | Unlocked |
-| **Export `SHIPSAFE-REPORT.md`** (client-ready redacted audit report) | — | Unlocked |
-| **Local Git Pre-Commit Security Guard** (blocks staged secrets & `.env` commits) | — | Unlocked |
+| **Scan Workspace** | `shipsafe.scanWorkspace` | Run a full `.gitignore`-aware local workspace audit |
+| **Scan Current File** | `shipsafe.scanCurrentFile` | Scan only the active editor file |
+| **Open Security Dashboard** | `shipsafe.openDashboard` | Focus the Launch Readiness Sidebar HUD |
+| **Copy AI Fix Prompt** | `shipsafe.copyFixPrompt` | Copy a secret-redacted prompt for the active finding |
+| **Copy All AI Fix Prompts** | `shipsafe.copyAllFixPrompts` | Copy one prioritized master prompt across findings *(Pro)* |
+| **Export Markdown Security Report** | `shipsafe.exportReport` | Write a redacted `SHIPSAFE-REPORT.md` report *(Pro)* |
+| **Install Pre-Commit Security Guard (Pro)** | `shipsafe.installPreCommitHook` | Install or update `.git/hooks/pre-commit` secret/env guard *(Pro)* |
+| **Activate Pro License** | `shipsafe.activateLicense` | Verify and store a Pro key in encrypted `SecretStorage` |
+| **Scan On Save** *(setting)* | `shipsafe.scanOnSave` | Automatically scan the active file on save (`true` by default) |
 
 ---
 
-## Quick Start
+## Privacy Guarantee
 
-1. Install **ShipSafe** in VS Code or Cursor.
-2. Open your project — ShipSafe automatically activates and runs an initial local scan.
-3. Click the **ShipSafe** shield icon in the Activity Bar (or the Status Bar score) to open the **Launch Readiness** dashboard.
-4. Click any finding to jump directly to the line, or press `Ctrl+.` / `Cmd+.` and choose **ShipSafe: Copy AI Fix Prompt** to paste a redacted fix instruction into your AI coding assistant.
+ShipSafe is designed to be auditable on inspection:
 
----
-
-## Commands & Settings
-
-Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run:
-
-- `ShipSafe: Scan Workspace` (`shipsafe.scanWorkspace`) — Scan all supported files in the open workspace.
-- `ShipSafe: Scan Current File` (`shipsafe.scanCurrentFile`) — Scan the currently active editor file.
-- `ShipSafe: Copy AI Fix Prompt` (`shipsafe.copyFixPrompt`) — Copy a secret-redacted AI fix prompt for a finding.
-- `ShipSafe: Open Security Dashboard` (`shipsafe.openDashboard`) — Focus the Launch Readiness sidebar HUD.
-- `ShipSafe: Copy All AI Fix Prompts` (`shipsafe.copyAllFixPrompts`) — Copy a single prioritized remediation prompt covering all findings *(Pro)*.
-- `ShipSafe: Export Markdown Security Report` (`shipsafe.exportReport`) — Generate a redacted `SHIPSAFE-REPORT.md` audit report *(Pro)*.
-- `ShipSafe: Activate Pro License` (`shipsafe.activateLicense`) — Enter and verify a ShipSafe Pro license key.
-- `ShipSafe: Deactivate Pro License` (`shipsafe.deactivateLicense`) — Remove the stored Pro license from `SecretStorage`.
-- `ShipSafe: Upgrade to Pro ($19 One-Time)` (`shipsafe.upgradeToPro`) — Open the ShipSafe Pro upgrade page.
-- `ShipSafe: Install Pre-Commit Security Guard (Pro)` (`shipsafe.installPreCommitHook`) — Install or update the local `.git/hooks/pre-commit` security guard *(Pro)*.
-
-### Settings
-
-- `shipsafe.scanOnSave` (`boolean`, default: `true`) — Automatically scan the active file on save (debounced 300 ms).
+- **Zero network imports in core modules:** The scanner engine, 20 rule evaluators, prompt builder, Markdown report generator, and Git pre-commit guard contain zero `http`, `https`, `net`, `fetch`, or WebSocket calls (verified by automated red-team tests).
+- **Zero telemetry or analytics:** No crash reporting, usage metrics, filenames, or code snippets are ever sent anywhere.
+- **Hardened Webview CSP:** The Sidebar HUD enforces `default-src 'none'` with per-render cryptographic nonces and builds every dynamic DOM element exclusively with `document.createElement` and `.textContent` (zero `innerHTML`).
+- **Opt-in license verification only:** The only outbound HTTPS call ShipSafe can make is to Lemon Squeezy (`api.lemonsqueezy.com`) when you explicitly activate or validate a Pro license key, stored locally using VS Code's encrypted `SecretStorage`.
 
 ---
 
-## License
+## Contributing & License
 
-MIT — see [LICENSE](LICENSE).
+Run the scanner and full 85-test verification suite locally:
+
+```bash
+npm install
+npm test
+npm run typecheck
+npm run build
+```
+
+To launch an Extension Development Host with a local vulnerable demo project:
+
+```bash
+npm run generate:demo
+```
+
+Then press **`F5`** in VS Code / Cursor to debug ShipSafe in the Extension Development Host.
+
+Licensed under the [MIT License](LICENSE) · [Website](https://madb0i.github.io/shipsafe/) · [Issues](https://github.com/MadB0i/shipsafe/issues)
