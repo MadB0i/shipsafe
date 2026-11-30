@@ -119,7 +119,7 @@
     "test": "tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\"",
     "generate:demo": "tsc -p tsconfig.test.json && node out/test/helpers/generateDemoCli.js",
     "generate:icon": "node scripts/generateIcon.mjs",
-    "package": "vsce package --no-dependencies"
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

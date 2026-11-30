@@ -683,14 +683,23 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     const hookCmd = state.commands.get('shipsafe.installPreCommitHook')!;
     const hookFile = path.join(tempRoot, '.git', 'hooks', 'pre-commit');
 
-    // Free plan: gated, hook not created
+    // Free plan: gated, hook not created; dismissing upgradeToPro must NOT open external URL
+    state.infoMessageSelection = undefined;
+    await state.commands.get('shipsafe.upgradeToPro')!();
+    assert.equal(state.openedExternalUrls.length, 0);
+
+    state.infoMessageSelection = 'Get Pro — $19 One-Time';
+    await state.commands.get('shipsafe.upgradeToPro')!();
+    assert.equal(state.openedExternalUrls.length, 1);
+    state.infoMessageSelection = undefined;
+
     await hookCmd();
     assert.equal(
       await fs.access(hookFile).then(() => true).catch(() => false),
       false
     );
 
-    // Activate Pro -> installPreCommitHook creates .git/hooks/pre-commit
+    // Activate Pro -> installPreCommitHook creates .git/hooks/pre-commit and inputBox uses password: false
     state.inputBoxValue = 'HOOK-1111-2222-PRO9';
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
@@ -707,6 +716,9 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+
+    const lastInputOptions = state.inputBoxCalls.at(-1) as { password?: boolean } | undefined;
+    assert.equal(lastInputOptions?.password, false);
 
     await hookCmd();
     assert.equal(

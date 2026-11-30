@@ -39,6 +39,17 @@ export interface LicenseActivationResult {
   readonly message: string;
 }
 
+/**
+ * Store & product ID pins enforced on Lemon Squeezy activation/validation responses.
+ * Defaults to {@link EXPECTED_STORE_ID} and {@link EXPECTED_PRODUCT_ID} from `config.ts`.
+ * Note: Populate both IDs in `config.ts` prior to Marketplace release so keys from
+ * unrelated Lemon Squeezy stores/products are strictly rejected.
+ */
+export interface LicensePinConfig {
+  readonly expectedStoreId?: number;
+  readonly expectedProductId?: number;
+}
+
 export const FREE_ENTITLEMENT: LicenseEntitlement = Object.freeze({ plan: 'free' });
 
 const LICENSE_REQUEST_TIMEOUT_MS = 10_000;
@@ -172,14 +183,18 @@ function matchesExpectedId(actual: unknown, expected: number | undefined): boole
   if (expected === undefined) {
     return true;
   }
-  return typeof actual === 'number' && actual === expected;
+  if (!Number.isSafeInteger(expected) || expected <= 0) {
+    return false;
+  }
+  return typeof actual === 'number' && Number.isSafeInteger(actual) && actual === expected;
 }
 
 function evaluateLicenseResponse(
   response: LicenseHttpResponse,
   payload: unknown,
   rawKey: string,
-  mode: 'activate' | 'validate'
+  mode: 'activate' | 'validate',
+  pins: LicensePinConfig
 ): ParsedApiOutcome {
   if (!isPlainRecord(payload)) {
     return {
@@ -240,7 +255,7 @@ function evaluateLicenseResponse(
   }
 
   const meta = isPlainRecord(data.meta) ? data.meta : undefined;
-  if (!matchesExpectedId(meta?.store_id, EXPECTED_STORE_ID)) {
+  if (!matchesExpectedId(meta?.store_id, pins.expectedStoreId)) {
     return {
       ok: false,
       definitiveRejection: true,
@@ -248,7 +263,7 @@ function evaluateLicenseResponse(
     };
   }
 
-  if (!matchesExpectedId(meta?.product_id, EXPECTED_PRODUCT_ID)) {
+  if (!matchesExpectedId(meta?.product_id, pins.expectedProductId)) {
     return {
       ok: false,
       definitiveRejection: true,
@@ -277,13 +292,22 @@ function evaluateLicenseResponse(
 export class LicenseService implements vscode.Disposable {
   private readonly secretStorage: SecretStorageAdapter;
   private readonly fetchImpl: LicenseFetchFn;
+  private readonly pins: LicensePinConfig;
   private readonly listeners = new Set<(entitlement: LicenseEntitlement) => void>();
   private entitlement: LicenseEntitlement = FREE_ENTITLEMENT;
   private disposed = false;
 
-  constructor(secretStorage?: vscode.SecretStorage, fetchImpl?: LicenseFetchFn) {
+  constructor(
+    secretStorage?: vscode.SecretStorage,
+    fetchImpl?: LicenseFetchFn,
+    pins?: LicensePinConfig
+  ) {
     this.secretStorage = secretStorage ?? createMemorySecretStorage();
     this.fetchImpl = fetchImpl ?? defaultLicenseFetch;
+    this.pins = {
+      expectedStoreId: pins?.expectedStoreId ?? EXPECTED_STORE_ID,
+      expectedProductId: pins?.expectedProductId ?? EXPECTED_PRODUCT_ID,
+    };
   }
 
   getEntitlement(): LicenseEntitlement {
@@ -514,7 +538,7 @@ export class LicenseService implements vscode.Disposable {
       };
     }
 
-    return evaluateLicenseResponse(response, payload, rawKey, mode);
+    return evaluateLicenseResponse(response, payload, rawKey, mode, this.pins);
   }
 
   private async persistEntitlement(entitlement: LicenseEntitlement): Promise<boolean> {

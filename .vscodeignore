@@ -1,6 +1,7 @@
 src/**
 test/**
 out/**
+docs/**
 demo-app/**
 scripts/**
 .vscode/**

@@ -862,7 +862,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
       title: 'ShipSafe Pro — Activate License Key',
       prompt: 'Enter your ShipSafe Pro license key',
       placeHolder: 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
-      password: true,
+      password: false,
       ignoreFocusOut: true,
       validateInput: (value) =>
         value.trim().length === 0 ? 'Enter a valid ShipSafe Pro license key.' : undefined,
@@ -918,15 +918,11 @@ class ShipSafeExtensionController implements vscode.Disposable {
     }
 
     await this.promptUpgradeToPro(
-      'unlock all 20 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard',
-      true
+      'unlock all 20 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard'
     );
   }
 
-  private async promptUpgradeToPro(
-    featureDescription: string,
-    fallbackOpenExternalOnDismiss = false
-  ): Promise<void> {
+  private async promptUpgradeToPro(featureDescription: string): Promise<void> {
     if (this.disposed) {
       return;
     }
@@ -950,7 +946,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
         return;
       }
 
-      if (selected === getProLabel || (selected === undefined && fallbackOpenExternalOnDismiss)) {
+      if (selected === getProLabel) {
         await this.openCheckoutUrl();
       }
       return;

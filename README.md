@@ -2,7 +2,7 @@
 
 Catch leaked API keys, client-exposed `NEXT_PUBLIC_` / `VITE_` secrets, open Firebase/Supabase rules, and dangerous code patterns before you deploy — with a **0–100 Launch Readiness Score** and **1-click AI Fix Prompts** for Cursor, Claude, and GitHub Copilot.
 
-![ShipSafe Demo](media/demo.gif)
+<!-- Demo GIF coming soon: ![ShipSafe Demo](media/demo.gif) -->
 
 ---
 

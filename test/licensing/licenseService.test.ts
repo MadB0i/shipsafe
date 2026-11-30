@@ -336,4 +336,49 @@ describe('LicenseService', () => {
     assert.equal(freeService.isPro(), false);
     freeService.dispose();
   });
+
+  it('strictly rejects store_id / product_id mismatches and accepts matching pins', async () => {
+    const rawKey = 'PINS-1111-2222-3333';
+    let responseMeta: { store_id?: number; product_id?: number } = {
+      store_id: 999,
+      product_id: 200,
+    };
+
+    const fetchMock: LicenseFetchFn = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        activated: true,
+        license_key: { status: 'active' },
+        meta: responseMeta,
+      }),
+    });
+
+    const service = new LicenseService(undefined, fetchMock, {
+      expectedStoreId: 100,
+      expectedProductId: 200,
+    });
+
+    const wrongStore = await service.activateLicenseKey(rawKey);
+    assert.equal(wrongStore.success, false);
+    assert.equal(service.isPro(), false);
+    assert.match(wrongStore.message, /store/i);
+
+    responseMeta = { store_id: 100, product_id: 888 };
+    const wrongProduct = await service.activateLicenseKey(rawKey);
+    assert.equal(wrongProduct.success, false);
+    assert.equal(service.isPro(), false);
+    assert.match(wrongProduct.message, /ShipSafe Pro/i);
+
+    responseMeta = {};
+    const missingMeta = await service.activateLicenseKey(rawKey);
+    assert.equal(missingMeta.success, false);
+    assert.equal(service.isPro(), false);
+
+    responseMeta = { store_id: 100, product_id: 200 };
+    const matched = await service.activateLicenseKey(rawKey);
+    assert.equal(matched.success, true);
+    assert.equal(service.isPro(), true);
+    service.dispose();
+  });
 });

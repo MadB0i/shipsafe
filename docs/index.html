@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShipSafe — 100% Local Security Scanner for VS Code &amp; Cursor</title>
+  <meta
+    name="description"
+    content="100% local VS Code & Cursor security scanner for AI-built apps with a 0–100 Launch Readiness Score and secret-redacted 1-click AI Fix Prompts."
+  />
+  <meta name="theme-color" content="#09090b" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --bg-surface: #111114;
+      --bg-elevated: #17171c;
+      --bg-code: #0c0c0f;
+      --ink: #f4f4f5;
+      --ink-muted: #a1a1aa;
+      --ink-subtle: #71717a;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --critical: #f43f5e;
+      --high: #f59e0b;
+      --medium: #38bdf8;
+      --safe: #10b981;
+      --cta-bg: #f4f4f5;
+      --cta-fg: #09090b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 999px;
+      --max-w: 1120px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--medium);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Ambient top glow */
+    .ambient-bg {
+      position: relative;
+      background:
+        radial-gradient(60% 420px at 50% -60px, rgba(16, 185, 129, 0.12), transparent 70%),
+        radial-gradient(40% 340px at 82% 80px, rgba(244, 63, 94, 0.08), transparent 75%);
+    }
+
+    /* Navbar */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 9, 11, 0.84);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 60px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.1);
+      color: #6ee7b7;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--cta-bg);
+      color: var(--cta-fg);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 56px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 18px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--safe);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(32px, 4.2vw, 48px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 16px;
+      color: var(--ink-muted);
+      max-width: 54ch;
+    }
+
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .hero-proof {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-subtle);
+    }
+
+    .hero-proof span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Tactical HUD Mockup */
+    .hud-shell {
+      background: #0d0d10;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .hud-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .hud-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .hud-score-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(80% 100% at 50% 0%, rgba(244, 63, 94, 0.16), transparent 72%),
+        var(--bg-surface);
+    }
+
+    .hud-gauge {
+      position: relative;
+      width: 76px;
+      height: 76px;
+      flex-shrink: 0;
+    }
+
+    .hud-gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .hud-score-num {
+      font-size: 24px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+
+    .hud-score-denom {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-subtle);
+      margin-top: 2px;
+    }
+
+    .hud-telemetry {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hud-verdict {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.38);
+    }
+
+    .hud-pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--critical);
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.8);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    .hud-sev-bar {
+      height: 4px;
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .hud-sev-crit {
+      width: 62%;
+      background: var(--critical);
+    }
+
+    .hud-sev-high {
+      width: 28%;
+      background: var(--high);
+    }
+
+    .hud-sev-med {
+      width: 10%;
+      background: var(--medium);
+    }
+
+    .hud-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .hud-cta {
+      flex: 1;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--cta-bg);
+      color: var(--cta-fg);
+    }
+
+    .hud-ghost {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 10px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--ink);
+    }
+
+    .hud-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--critical);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hud-card.is-pro {
+      border-left-color: var(--high);
+    }
+
+    .hud-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+
+    .hud-card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .hud-fix-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .hud-path {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #7dd3fc;
+    }
+
+    .hud-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .redacted-pill {
+      display: inline-block;
+      padding: 0 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.16);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+
+    .pro-pill {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    /* Section chrome */
+    section.band {
+      padding: 56px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      margin-bottom: 28px;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--safe);
+      margin-bottom: 6px;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 3vw, 30px);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .section-desc {
+      margin: 0;
+      color: var(--ink-muted);
+      max-width: 60ch;
+      font-size: 14px;
+    }
+
+    /* 3-Step Grid */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-subtle);
+      margin-bottom: 10px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* 20 Built-in Rules Grid */
+    .rules-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .rules-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+    }
+
+    .rules-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .rules-panel-head h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .rules-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .rule-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rule-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .rule-name {
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sev-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .sev-tag.crit { color: #fda4af; }
+    .sev-tag.high { color: #fcd34d; }
+    .sev-tag.med { color: #7dd3fc; }
+
+    /* Pricing */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .price-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .price-card.featured {
+      border-color: rgba(255, 255, 255, 0.24);
+      background:
+        radial-gradient(85% 180px at 50% 0%, rgba(16, 185, 129, 0.1), transparent 72%),
+        var(--bg-elevated);
+    }
+
+    .price-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .price-name {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .price-amount {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .price-period {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .price-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      flex: 1;
+    }
+
+    .price-list li::before {
+      content: "✓ ";
+      color: var(--safe);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    .install-note {
+      margin-top: 20px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.92); }
+    }
+
+    @media (max-width: 880px) {
+      .hero,
+      .steps-grid,
+      .rules-columns,
+      .pricing-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding-top: 40px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .nav-links .hide-sm {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body class="ambient-bg">
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a class="brand" href="#top" aria-label="ShipSafe home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
+            stroke="#f4f4f5"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M8.85 12.1L11 14.25L15.35 9.75"
+            stroke="#10b981"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>ShipSafe</span>
+        <span class="brand-badge">100% LOCAL</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="hide-sm" href="#rules">Rules</a>
+        <a class="hide-sm" href="#pricing">Pricing</a>
+        <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm" href="#install">Install Free</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="container hero">
+      <div>
+        <div class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>VS Code &amp; Cursor Extension · 0 bytes sent</span>
+        </div>
+        <h1>Ship AI-Built Apps Without Leaking Your Keys.</h1>
+        <p class="hero-sub">
+          100% local VS Code &amp; Cursor security scanner with a 0–100 Launch Readiness Score and
+          secret-redacted 1-click AI Fix Prompts. Zero cloud uploads, zero telemetry.
+        </p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="#install">Install Free</a>
+          <a class="btn btn-ghost" href="#pricing">Get Pro — $19 Lifetime</a>
+        </div>
+        <div class="hero-proof">
+          <span>20 high-signal rules</span>
+          <span>·</span>
+          <span>Auto-redacted prompts</span>
+          <span>·</span>
+          <span>MIT core · Offline scanner</span>
+        </div>
+      </div>
+
+      <!-- Static Tactical Security HUD Mockup -->
+      <aside class="hud-shell" aria-label="ShipSafe Tactical Security HUD preview">
+        <div class="hud-topbar">
+          <span class="hud-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z"
+                stroke="#f4f4f5"
+                stroke-width="1.8"
+              />
+              <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            ShipSafe
+            <span class="hud-pill">LOCAL</span>
+          </span>
+          <span class="hud-pill">Rescan</span>
+        </div>
+
+        <div class="hud-score-card">
+          <div class="hud-gauge">
+            <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Score 0 out of 100">
+              <circle
+                cx="38"
+                cy="38"
+                r="30"
+                fill="none"
+                stroke="rgba(255,255,255,0.09)"
+                stroke-width="6"
+                stroke-linecap="round"
+                stroke-dasharray="125.66 188.50"
+                transform="rotate(150 38 38)"
+              />
+              <circle
+                cx="38"
+                cy="38"
+                r="30"
+                fill="none"
+                stroke="#f43f5e"
+                stroke-width="6"
+                stroke-linecap="round"
+                stroke-dasharray="125.66 188.50"
+                stroke-dashoffset="115.61"
+                transform="rotate(150 38 38)"
+              />
+            </svg>
+            <div class="hud-gauge-center">
+              <span class="hud-score-num">0</span>
+              <span class="hud-score-denom">/100</span>
+            </div>
+          </div>
+
+          <div class="hud-telemetry">
+            <span class="hud-verdict"><span class="hud-pulse-dot" aria-hidden="true"></span>DO NOT SHIP</span>
+            <div class="hud-sev-bar" aria-hidden="true">
+              <span class="hud-sev-crit"></span>
+              <span class="hud-sev-high"></span>
+              <span class="hud-sev-med"></span>
+            </div>
+            <div class="hud-meta">10 files · 9ms · 0 bytes sent</div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <span class="hud-cta">✦ Copy All AI Fixes</span>
+          <span class="hud-ghost">Export .md</span>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-card-meta">
+            <span><strong style="color:#fda4af;">● CRIT</strong> · SS-SEC-001</span>
+            <span>▾</span>
+          </div>
+          <div class="hud-card-row">
+            <span class="hud-card-title">Hardcoded OpenAI API Key</span>
+            <span class="hud-fix-pill">✦ Copy Fix</span>
+          </div>
+          <div class="hud-path">src/lib/aiClients.ts:5</div>
+          <div class="hud-code">
+            apiKey: 'sk-proj-<span class="redacted-pill">REDACTED</span>',
+          </div>
+        </div>
+
+        <div class="hud-card is-pro">
+          <div class="hud-card-meta">
+            <span><strong style="color:#fcd34d;">● HIGH</strong> · SS-CFG-004 <span class="pro-pill">PRO</span></span>
+            <span>▸</span>
+          </div>
+          <div class="hud-card-row">
+            <span class="hud-card-title">Supabase RLS Disabled or Permissive Policy</span>
+            <span class="hud-fix-pill">✦ Copy Fix</span>
+          </div>
+          <div class="hud-path">supabase/migrations/001_init.sql:6</div>
+          <div class="hud-code">ALTER TABLE public.user_profiles DISABLE ROW LEVEL SECURITY;</div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="band" id="how-it-works">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Workflow</div>
+          <h2>From 0/100 to Ready to Ship in 60 seconds</h2>
+          <p class="section-desc">
+            Designed for Cursor, Next.js, React, Node, Firebase, and Supabase builders who want security without cloud lock-in.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-num">01 · SCAN LOCALLY (&lt;50MS)</div>
+            <h3>Instant offline workspace audit</h3>
+            <p>
+              Respects <code>.gitignore</code> while still checking <code>.env*</code> tracking, flags client-bundled secrets, and scores your repo 0–100.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-num">02 · COPY AI FIX PROMPT</div>
+            <h3>Secrets auto-redacted at source</h3>
+            <p>
+              Every finding builds a tailored remediation prompt with exact file paths and line numbers — raw tokens are replaced with <code>***REDACTED***</code>.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-num">03 · PASTE &amp; SHIP 100/100</div>
+            <h3>Fix in Cursor &amp; block future leaks</h3>
+            <p>
+              Paste directly into Cursor Chat or Claude, verify <code>READY TO SHIP</code>, and install the Pro Git Pre-Commit Guard so secrets never hit GitHub.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="rules">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Coverage</div>
+          <h2>20 Built-In Rules for AI-Generated Apps</h2>
+          <p class="section-desc">
+            Tuned against real Next.js, Supabase, Firebase, and Express pitfalls with strict placeholder and comment filtering.
+          </p>
+        </div>
+
+        <div class="rules-columns">
+          <div class="rules-panel">
+            <div class="rules-panel-head">
+              <h3>Free Core Rules (12 Included)</h3>
+              <span class="hud-pill">MIT · $0</span>
+            </div>
+            <ul class="rules-list">
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-001</span><span class="rule-name">OpenAI API Key</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-002</span><span class="rule-name">Anthropic API Key</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-003</span><span class="rule-name">Stripe Live Secret / Restricted Key</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-004</span><span class="rule-name">AWS Access Key ID</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-005</span><span class="rule-name">Supabase service_role / JWT Secret</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-006</span><span class="rule-name">Google / Gemini / Firebase API Key</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-008</span><span class="rule-name">Database URI with Embedded Password</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-001</span><span class="rule-name">Active .env Missing from .gitignore</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-002</span><span class="rule-name">NEXT_PUBLIC_ / VITE_ Secret Prefix</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-003</span><span class="rule-name">Wide-Open Firebase Security Rules</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-006</span><span class="rule-name">Dynamic Unsanitized XSS Sink</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-007</span><span class="rule-name">Arbitrary Code Execution (eval / Function)</span></span><span class="sev-tag high">HIGH</span></li>
+            </ul>
+          </div>
+
+          <div class="rules-panel">
+            <div class="rules-panel-head">
+              <h3>Pro Rules (8 Advanced Checks)</h3>
+              <span class="pro-pill">PRO</span>
+            </div>
+            <ul class="rules-list">
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-007</span><span class="rule-name">GitHub Personal Access Token</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-009</span><span class="rule-name">Exposed PEM Private Key Block</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-SEC-010</span><span class="rule-name">Slack / Discord Webhook &amp; Bot Token</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-004</span><span class="rule-name">Supabase RLS Disabled / Permissive Write</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-005</span><span class="rule-name">CORS Wildcard + Credentials / Auth</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-008</span><span class="rule-name">Command Injection in exec / execSync</span></span><span class="sev-tag crit">CRIT</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-009</span><span class="rule-name">Hardcoded / Fallback JWT Secret</span></span><span class="sev-tag high">HIGH</span></li>
+              <li class="rule-item"><span class="rule-left"><span class="rule-code">SS-CFG-010</span><span class="rule-name">Disabled TLS Certificate Verification</span></span><span class="sev-tag med">MED</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="pricing">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Simple Pricing</div>
+          <h2>Pay once. Own it locally forever.</h2>
+          <p class="section-desc">
+            No monthly subscriptions, no per-seat cloud tax. Core scanner stays free and MIT open source.
+          </p>
+        </div>
+
+        <div class="pricing-grid">
+          <div class="price-card">
+            <div class="price-head">
+              <h3 class="price-name">Free</h3>
+              <div>
+                <span class="price-amount">$0</span>
+                <span class="price-period">forever · MIT</span>
+              </div>
+            </div>
+            <ul class="price-list">
+              <li>12 core secret &amp; misconfiguration rules</li>
+              <li>0–100 Launch Readiness Score HUD &amp; Status Bar</li>
+              <li>Inline editor squiggles &amp; scan-on-save</li>
+              <li>1-click secret-redacted <code>Copy AI Fix Prompt</code></li>
+              <li>100% offline — zero account required</li>
+            </ul>
+            <a class="btn btn-ghost" href="#install">Install Free Extension</a>
+          </div>
+
+          <div class="price-card featured">
+            <div class="price-head">
+              <h3 class="price-name">ShipSafe Pro <span class="pro-pill">LIFETIME</span></h3>
+              <div>
+                <span class="price-amount">$19</span>
+                <span class="price-period">one-time · 3 devices</span>
+              </div>
+            </div>
+            <ul class="price-list">
+              <li>All 20 security rules unlocked (RLS, CORS, Command Injection, JWT, GitHub PATs, PEMs)</li>
+              <li><strong>Copy All AI Fixes</strong> — single prioritized Cursor/Claude prompt</li>
+              <li><strong>Export <code>SHIPSAFE-REPORT.md</code></strong> — client-ready audit checklist</li>
+              <li><strong>Git Pre-Commit Security Guard</strong> — blocks staged secrets &amp; <code>.env</code> files</li>
+              <li>Instant license key activation stored in VS Code <code>SecretStorage</code></li>
+            </ul>
+            <a
+              class="btn btn-primary"
+              href="https://github.com/MadB0i/shipsafe#free-vs-pro-19-one-time"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Get Pro — $19 Lifetime
+            </a>
+          </div>
+        </div>
+
+        <div class="install-note" id="install">
+          <span><strong>Install in VS Code / Cursor:</strong> Search <code>ShipSafe</code> in Extensions or build from GitHub source.</span>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">
+            View on GitHub →
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>ShipSafe</strong> — 100% offline code scanning · zero telemetry · MIT License.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a href="https://github.com/MadB0i/shipsafe/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+        <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">Support via GitHub Issues</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
