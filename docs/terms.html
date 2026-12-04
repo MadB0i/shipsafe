@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms &amp; Conditions — ShipSafe</title>
+  <meta
+    name="description"
+    content="Terms and Conditions for ShipSafe Free (MIT) and ShipSafe Pro ($19 One-Time Lifetime License) for VS Code, Cursor, and Windsurf."
+  />
+  <meta name="theme-color" content="#09090b" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --bg-surface: #111114;
+      --bg-elevated: #17171c;
+      --ink: #f4f4f5;
+      --ink-muted: #a1a1aa;
+      --ink-subtle: #71717a;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --safe: #10b981;
+      --medium: #38bdf8;
+      --cta-bg: #f4f4f5;
+      --cta-fg: #09090b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-pill: 999px;
+      --max-w: 840px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background-color: var(--bg); }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(60% 380px at 50% -60px, rgba(16, 185, 129, 0.1), transparent 70%);
+      background-repeat: no-repeat;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: #7dd3fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--medium); outline-offset: 2px; border-radius: 4px; }
+
+    .container { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 9, 11, 0.86);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--ink);
+    }
+    .brand:hover { text-decoration: none; }
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.1);
+      color: #6ee7b7;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .nav-links a { color: var(--ink-muted); }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink); text-decoration: none; }
+
+    main { padding: 52px 0 64px; }
+    .doc-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--safe);
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4vw, 38px);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+    }
+    .updated {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-subtle);
+      margin-bottom: 32px;
+    }
+    .doc-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    section h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    section p, section ul {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+    section ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .footer-links a { color: var(--ink-muted); }
+    .footer-links a:hover { color: var(--ink); text-decoration: none; }
+    @media (max-width: 600px) { .hide-sm { display: none; } .doc-card { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <header class="nav-wrap">
+    <div class="nav">
+      <a class="brand" href="./">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z" stroke="#f4f4f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>ShipSafe</span>
+        <span class="brand-badge">100% LOCAL</span>
+      </a>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="./">Home</a>
+        <a href="./terms.html" aria-current="page">Terms</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./refund.html">Refunds</a>
+        <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="doc-kicker">Legal</div>
+    <h1>Terms &amp; Conditions</h1>
+    <div class="updated">Last Updated: December 2026</div>
+
+    <div class="doc-card">
+      <section>
+        <h2>1. Product Scope &amp; Eligibility</h2>
+        <p>
+          ShipSafe is a local-first static security scanner extension built for Visual Studio Code, Cursor, Windsurf, and compatible Open VSX editors (<code>vscode &gt;= 1.85.0</code>). By installing or purchasing ShipSafe, you agree to these Terms &amp; Conditions.
+        </p>
+      </section>
+
+      <section>
+        <h2>2. ShipSafe Free vs. ShipSafe Pro Licensing</h2>
+        <p>ShipSafe is distributed under an Open-Core model:</p>
+        <ul>
+          <li><strong>ShipSafe Free ($0 · MIT Open Source):</strong> Includes the 12 core secret and security misconfiguration rules, Launch Readiness Score (0–100), inline diagnostics, and single-finding secret-redacted AI Fix Prompts.</li>
+          <li><strong>ShipSafe Pro ($19 One-Time Lifetime License):</strong> Unlocks all 20 built-in security rules, combined <code>Copy All AI Fixes</code> master prompts, <code>SHIPSAFE-REPORT.md</code> exports, and the local Git Pre-Commit Security Guard for non-commercial and commercial individual developer use.</li>
+          <li><strong>Device Activations:</strong> Each ShipSafe Pro license key permits activation on up to <strong>3 concurrent devices</strong>. You may deactivate an active device at any time via <code>ShipSafe: Deactivate Pro License</code> to free a slot for another machine.</li>
+          <li><strong>Restrictions:</strong> You may not publicly share, resell, sublicense, or redistribute your commercial ShipSafe Pro license key.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>3. Billing &amp; Merchant of Record</h2>
+        <p>
+          All ShipSafe Pro purchases, checkout workflows, tax collection, invoices, and payment processing are handled by <strong>Dodo Payments</strong> acting as our Merchant of Record. By purchasing ShipSafe Pro, you also agree to Dodo Payments' applicable buyer terms and tax notices shown at checkout.
+        </p>
+      </section>
+
+      <section>
+        <h2>4. Offline Operation &amp; Validation</h2>
+        <p>
+          All code scanning runs 100% locally on your machine. Once activated, ShipSafe caches your validated license entitlement in your operating system's encrypted VS Code <code>SecretStorage</code> so Pro features remain operational offline for up to <strong>7 days</strong> without blocking local scans. Periodic online re-validation requires a valid, unrevoked license key.
+        </p>
+      </section>
+
+      <section>
+        <h2>5. Intellectual Property</h2>
+        <p>
+          The open-source ShipSafe codebase is licensed under the <a href="https://github.com/MadB0i/shipsafe/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a> (Copyright © 2026 Rupjyoti Talukdar). ShipSafe branding, commercial Pro license entitlements, and associated documentation remain protected under applicable copyright and intellectual property laws.
+        </p>
+      </section>
+
+      <section>
+        <h2>6. Disclaimer &amp; Limitation of Liability</h2>
+        <p>
+          ShipSafe is provided <strong>"as is"</strong> without warranty of any kind. Static pattern and syntax scanning helps catch common credential leaks and security misconfigurations, but it does not guarantee absolute security or replace manual security audits and key rotation hygiene. To the maximum extent permitted by applicable law, ShipSafe and its maintainer shall not be liable for indirect, incidental, or consequential damages, and aggregate liability is capped at the amount you paid for ShipSafe Pro ($19).
+        </p>
+      </section>
+
+      <section id="support">
+        <h2>7. Contact &amp; Support</h2>
+        <p>
+          For technical questions, license troubleshooting, or bug reports, contact us via <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>. For billing invoices or order lookups, refer to your Dodo Payments order confirmation email or open a ticket referencing your order ID.
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div><strong>ShipSafe</strong> — 100% offline code scanning · zero telemetry · MIT License.</div>
+      <div class="footer-links">
+        <a href="./">Home</a>
+        <a href="./terms.html">Terms</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./refund.html">Refund Policy</a>
+        <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">Support via GitHub Issues</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

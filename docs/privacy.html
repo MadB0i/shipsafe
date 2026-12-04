@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — ShipSafe</title>
+  <meta
+    name="description"
+    content="Privacy Policy for ShipSafe: 100% local offline code scanning, zero telemetry, encrypted SecretStorage, and minimal Dodo Payments license verification."
+  />
+  <meta name="theme-color" content="#09090b" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --bg-surface: #111114;
+      --ink: #f4f4f5;
+      --ink-muted: #a1a1aa;
+      --ink-subtle: #71717a;
+      --border: rgba(255, 255, 255, 0.09);
+      --safe: #10b981;
+      --medium: #38bdf8;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-md: 10px;
+      --radius-pill: 999px;
+      --max-w: 840px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background-color: var(--bg); }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(60% 380px at 50% -60px, rgba(16, 185, 129, 0.1), transparent 70%);
+      background-repeat: no-repeat;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: #7dd3fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--medium); outline-offset: 2px; border-radius: 4px; }
+
+    .container { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 9, 11, 0.86);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--ink);
+    }
+    .brand:hover { text-decoration: none; }
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.1);
+      color: #6ee7b7;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .nav-links a { color: var(--ink-muted); }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink); text-decoration: none; }
+
+    main { padding: 52px 0 64px; }
+    .doc-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--safe);
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4vw, 38px);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+    }
+    .updated {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-subtle);
+      margin-bottom: 32px;
+    }
+    .doc-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    section h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    section p, section ul {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+    section ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .footer-links a { color: var(--ink-muted); }
+    .footer-links a:hover { color: var(--ink); text-decoration: none; }
+    @media (max-width: 600px) { .hide-sm { display: none; } .doc-card { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <header class="nav-wrap">
+    <div class="nav">
+      <a class="brand" href="./">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z" stroke="#f4f4f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>ShipSafe</span>
+        <span class="brand-badge">100% LOCAL</span>
+      </a>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="./">Home</a>
+        <a href="./terms.html">Terms</a>
+        <a href="./privacy.html" aria-current="page">Privacy</a>
+        <a href="./refund.html">Refunds</a>
+        <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="doc-kicker">Privacy</div>
+    <h1>Privacy Policy</h1>
+    <div class="updated">Last Updated: December 2026</div>
+
+    <div class="doc-card">
+      <section>
+        <h2>1. 100% Local &amp; Offline Code Scanning</h2>
+        <p>
+          ShipSafe's core promise is simple: <strong>your source code and secrets never leave your machine</strong>. All workspace file walking, 20 security rule evaluations, Launch Readiness Score calculations, secret redaction (<code>***REDACTED***</code>), Markdown report generation, and local Git pre-commit guard checks run completely offline inside your editor.
+        </p>
+      </section>
+
+      <section>
+        <h2>2. Zero Telemetry, Analytics, or Tracking</h2>
+        <p>
+          ShipSafe collects <strong>zero telemetry</strong>. We do not collect usage metrics, crash dumps, repository names, file paths, code snippets, or tracking cookies in either the VS Code / Cursor extension or on this static documentation website.
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Minimal Pro License Verification Data</h2>
+        <p>
+          ShipSafe never initiates outbound network calls unless you explicitly choose to activate, re-validate, or deactivate a ShipSafe Pro license key. In those cases, requests are sent directly to <strong>Dodo Payments</strong> public license endpoints containing only:
+        </p>
+        <ul>
+          <li><strong>Activation:</strong> Your ShipSafe Pro <code>license_key</code> and local device label (derived from your machine hostname) to obtain an activation instance ID.</li>
+          <li><strong>Validation / Deactivation:</strong> Your <code>license_key</code> and stored <code>license_key_instance_id</code>.</li>
+        </ul>
+        <p style="margin-top:8px;">
+          Your license metadata and key are encrypted locally using VS Code's operating-system-backed <code>SecretStorage</code> and cached offline for up to 7 days. Unmasked secrets detected in your code are never transmitted or written into telemetry logs.
+        </p>
+      </section>
+
+      <section>
+        <h2>4. Payment &amp; Billing Processing (Dodo Payments)</h2>
+        <p>
+          All financial transactions, billing addresses, tax calculations, invoices, and payment methods are handled directly by <strong>Dodo Payments</strong> acting as Merchant of Record. ShipSafe never sees, processes, or stores credit card numbers or sensitive banking credentials. Please consult Dodo Payments' Privacy Policy during checkout for details on how billing records are processed and retained.
+        </p>
+      </section>
+
+      <section>
+        <h2>5. Open-Source Auditability</h2>
+        <p>
+          Every line of ShipSafe's scanner and licensing client is public and inspectable at <a href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">github.com/MadB0i/shipsafe</a>, including automated red-team tests verifying zero outbound network imports inside all scanning modules.
+        </p>
+      </section>
+
+      <section id="support">
+        <h2>6. Contact &amp; Privacy Questions</h2>
+        <p>
+          If you have any questions about this Privacy Policy or data handling, please open a thread on <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> (never post private license keys or personal billing details publicly) or reply to your Dodo Payments purchase receipt email for billing-data inquiries.
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div><strong>ShipSafe</strong> — 100% offline code scanning · zero telemetry · MIT License.</div>
+      <div class="footer-links">
+        <a href="./">Home</a>
+        <a href="./terms.html">Terms</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./refund.html">Refund Policy</a>
+        <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">Support via GitHub Issues</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
