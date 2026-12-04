@@ -6,58 +6,76 @@
   <title>Refund Policy — ShipSafe</title>
   <meta
     name="description"
-    content="14-day fair refund policy for ShipSafe Pro ($19 One-Time Lifetime License) billed via Dodo Payments."
+    content="14-day Refund Policy for ShipSafe Pro ($19 One-Time Lifetime License) handled via Dodo Payments."
   />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#080C12" />
   <style>
     :root {
-      --bg: #09090b;
-      --bg-surface: #111114;
-      --ink: #f4f4f5;
-      --ink-muted: #a1a1aa;
-      --ink-subtle: #71717a;
-      --border: rgba(255, 255, 255, 0.09);
-      --safe: #10b981;
-      --medium: #38bdf8;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --radius-md: 10px;
+      --bg-base: #080C12;
+      --bg-surface: #0D131C;
+      --border-hairline: #1E293B;
+      --border-strong: #334155;
+      --ink-primary: #F1F5F9;
+      --ink-secondary: #94A3B8;
+      --ink-muted: #64748B;
+      --emerald: #10B981;
+      --emerald-dim: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.36);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius: 6px;
       --radius-pill: 999px;
-      --max-w: 840px;
+      --dur-fast: 140ms;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; background-color: var(--bg); }
+    html { scroll-behavior: smooth; background-color: var(--bg-base); }
     body {
       margin: 0;
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(60% 380px at 50% -60px, rgba(16, 185, 129, 0.1), transparent 70%);
-      background-repeat: no-repeat;
-      color: var(--ink);
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      color: var(--ink-primary);
       font-family: var(--font-sans);
       font-size: 15px;
       line-height: 1.65;
       -webkit-font-smoothing: antialiased;
+      position: relative;
+      display: flex;
+      flex-direction: column;
     }
-    a { color: #7dd3fc; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    :focus-visible { outline: 2px solid var(--medium); outline-offset: 2px; border-radius: 4px; }
 
-    .container { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+    .blueprint-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.38) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.38) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 10%, rgba(0, 0, 0, 0.8) 15%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 10%, rgba(0, 0, 0, 0.8) 15%, transparent 80%);
+    }
+
+    .page-layer { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; }
+    a { color: #34D399; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; border-radius: var(--radius); }
+
     .nav-wrap {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(9, 9, 11, 0.86);
+      background: rgba(8, 12, 18, 0.88);
       backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-hairline);
     }
     .nav {
-      max-width: 1120px;
+      max-width: 1140px;
       margin: 0 auto;
       padding: 0 24px;
-      height: 60px;
+      height: 62px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -69,90 +87,148 @@
       gap: 10px;
       font-weight: 700;
       font-size: 15px;
-      color: var(--ink);
+      color: var(--ink-primary);
     }
     .brand:hover { text-decoration: none; }
-    .brand-badge {
+    .mono-pill {
       font-family: var(--font-mono);
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 2px 8px;
       border-radius: var(--radius-pill);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      background: rgba(16, 185, 129, 0.1);
-      color: #6ee7b7;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-dim);
+      color: #6EE7B7;
     }
     .nav-links {
       display: flex;
       align-items: center;
       gap: 18px;
-      font-size: 13px;
-      color: var(--ink-muted);
+      font-size: 13.5px;
     }
-    .nav-links a { color: var(--ink-muted); }
-    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink); text-decoration: none; }
+    .nav-links a { color: var(--ink-secondary); }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink-primary); text-decoration: none; }
 
-    main { padding: 52px 0 64px; }
+    .btn-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+    }
+    .btn-back:hover { border-color: var(--emerald); text-decoration: none; transform: translateY(-1px); }
+    .btn-back:active { transform: translateY(1px); }
+
+    main {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 48px 24px 64px;
+      flex: 1;
+    }
+    .doc-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
     .doc-kicker {
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--safe);
-      margin-bottom: 8px;
+      color: var(--emerald);
+      margin-bottom: 6px;
     }
     h1 {
-      margin: 0 0 10px;
-      font-size: clamp(28px, 4vw, 38px);
-      line-height: 1.15;
+      margin: 0 0 8px;
+      font-size: clamp(28px, 4vw, 36px);
+      font-weight: 700;
+      line-height: 1.12;
       letter-spacing: -0.025em;
     }
     .updated {
       font-family: var(--font-mono);
       font-size: 12px;
-      color: var(--ink-subtle);
-      margin-bottom: 32px;
+      color: var(--ink-muted);
     }
-    .doc-card {
+
+    .spec-sheet {
+      position: relative;
       background: var(--bg-surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius);
       padding: 28px;
       display: flex;
       flex-direction: column;
       gap: 24px;
     }
-    section h2 {
-      margin: 0 0 8px;
-      font-size: 17px;
-      font-weight: 700;
-      color: var(--ink);
+    .bp-tick {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      pointer-events: none;
+      color: var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
     }
-    section p, section ul {
+    .bp-tick.tl { top: -6px; left: -6px; }
+    .bp-tick.tr { top: -6px; right: -6px; }
+    .bp-tick.bl { bottom: -6px; left: -6px; }
+    .bp-tick.br { bottom: -6px; right: -6px; }
+
+    .spec-section h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+    .spec-section p, .spec-section ul {
       margin: 0;
       font-size: 14px;
-      color: var(--ink-muted);
+      color: var(--ink-secondary);
     }
-    section ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-    code {
+    .spec-section ul {
+      padding-left: 20px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    code.inline {
       font-family: var(--font-mono);
-      font-size: 12.5px;
-      background: rgba(255, 255, 255, 0.06);
+      font-size: 12px;
       padding: 1px 5px;
+      background: #141D2B;
       border-radius: 4px;
-      color: var(--ink);
+      color: var(--ink-primary);
     }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 32px 0 44px;
+      border-top: 1px solid var(--border-hairline);
+      padding: 28px 0 36px;
       font-size: 13px;
-      color: var(--ink-muted);
+      color: var(--ink-secondary);
     }
     .footer-inner {
-      max-width: 1120px;
+      max-width: 1140px;
       margin: 0 auto;
       padding: 0 24px;
       display: flex;
@@ -162,88 +238,103 @@
       gap: 16px;
     }
     .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
-    .footer-links a { color: var(--ink-muted); }
-    .footer-links a:hover { color: var(--ink); text-decoration: none; }
-    @media (max-width: 600px) { .hide-sm { display: none; } .doc-card { padding: 20px; } }
+    .footer-links a { color: var(--ink-secondary); }
+    .footer-links a:hover { color: var(--ink-primary); text-decoration: none; }
+
+    @media (max-width: 600px) {
+      .hide-sm { display: none; }
+      .spec-sheet { padding: 20px; }
+    }
   </style>
 </head>
 <body>
-  <header class="nav-wrap">
-    <div class="nav">
-      <a class="brand" href="./">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z" stroke="#f4f4f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>ShipSafe</span>
-        <span class="brand-badge">100% LOCAL</span>
-      </a>
-      <nav class="nav-links" aria-label="Legal navigation">
-        <a href="./">Home</a>
-        <a href="./terms.html">Terms</a>
-        <a href="./privacy.html">Privacy</a>
-        <a href="./refund.html" aria-current="page">Refunds</a>
-        <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="container">
-    <div class="doc-kicker">Billing</div>
-    <h1>Refund Policy</h1>
-    <div class="updated">Last Updated: December 2026</div>
-
-    <div class="doc-card">
-      <section>
-        <h2>1. 14-Day Refund Window</h2>
-        <p>
-          ShipSafe Free ($0, MIT Open Source) lets you evaluate the core scanner and HUD before purchasing. If you purchase <strong>ShipSafe Pro ($19 one-time lifetime license)</strong> and encounter a technical issue that prevents the extension from functioning as described in VS Code, Cursor, or Windsurf — or if your license key cannot be activated despite troubleshooting — you may request a full refund within <strong>14 calendar days</strong> of purchase.
-        </p>
-      </section>
-
-      <section>
-        <h2>2. How to Request a Refund</h2>
-        <p>To request a refund within the 14-day window:</p>
-        <ul>
-          <li><strong>Via Dodo Payments Receipt:</strong> Reply directly to your Dodo Payments order confirmation / receipt email or use the billing support link inside your receipt with your Order ID.</li>
-          <li><strong>Via ShipSafe Support:</strong> Report activation or compatibility issues at <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> (please describe your editor version and error without sharing full license keys or payment card details publicly).</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>3. License Key Deactivation</h2>
-        <p>
-          Upon refund approval through Dodo Payments, your ShipSafe Pro license key and all associated device activations (up to 3 devices) are permanently disabled and deactivated. Your editor extension will revert cleanly to the MIT-licensed Free plan while preserving all local scanning capabilities.
-        </p>
-      </section>
-
-      <section>
-        <h2>4. Merchant of Record Processing</h2>
-        <p>
-          Approved refunds are returned to your original payment method by <strong>Dodo Payments</strong>, typically settling within 5–10 business days depending on your card issuer or bank.
-        </p>
-      </section>
-
-      <section id="support">
-        <h2>5. Contact &amp; Support</h2>
-        <p>
-          Need help resolving an activation limit (3 devices) or editor compatibility question before requesting a refund? Open an issue at <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">https://github.com/MadB0i/shipsafe/issues</a> or contact Dodo Payments support from your purchase invoice.
-        </p>
-      </section>
-    </div>
-  </main>
-
-  <footer>
-    <div class="footer-inner">
-      <div><strong>ShipSafe</strong> — 100% offline code scanning · zero telemetry · MIT License.</div>
-      <div class="footer-links">
-        <a href="./">Home</a>
-        <a href="./terms.html">Terms</a>
-        <a href="./privacy.html">Privacy</a>
-        <a href="./refund.html">Refund Policy</a>
-        <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">Support via GitHub Issues</a>
+  <div class="blueprint-grid" aria-hidden="true"></div>
+  <div class="page-layer">
+    <header class="nav-wrap">
+      <div class="nav">
+        <a class="brand" href="./">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z" stroke="#F1F5F9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M8.85 12.1L11 14.25L15.35 9.75" stroke="#10B981" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>ShipSafe</span>
+          <span class="mono-pill">100% LOCAL</span>
+        </a>
+        <nav class="nav-links" aria-label="Legal navigation">
+          <a href="./terms.html">Terms</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="./refund.html" aria-current="page">Refunds</a>
+          <a class="hide-sm" href="https://github.com/MadB0i/shipsafe" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
       </div>
-    </div>
-  </footer>
+    </header>
+
+    <main>
+      <div class="doc-top">
+        <div>
+          <div class="doc-kicker">Specification · Billing</div>
+          <h1>Refund Policy</h1>
+          <div class="updated">Last Updated: December 2026</div>
+        </div>
+        <a class="btn-back" href="./">← Back to ShipSafe</a>
+      </div>
+
+      <div class="spec-sheet">
+        <span class="bp-tick tl" aria-hidden="true">+</span>
+        <span class="bp-tick tr" aria-hidden="true">+</span>
+        <span class="bp-tick bl" aria-hidden="true">+</span>
+        <span class="bp-tick br" aria-hidden="true">+</span>
+
+        <section class="spec-section">
+          <h2>1. 14-Day Refund Window</h2>
+          <p>
+            ShipSafe Free ($0, MIT Open Source) allows you to test the local scanner and HUD before purchasing. If you purchase <strong>ShipSafe Pro ($19 one-time lifetime license)</strong> and the extension does not operate as described in VS Code, Cursor, or Windsurf — or your license key fails to activate despite troubleshooting — you may request a full refund within <strong>14 calendar days</strong> of your purchase date.
+          </p>
+        </section>
+
+        <section class="spec-section">
+          <h2>2. How to Request a Refund</h2>
+          <ul>
+            <li><strong>Via Dodo Payments Receipt:</strong> Reply directly to your Dodo Payments order confirmation / receipt email with your Order ID and purchase email address.</li>
+            <li><strong>Via GitHub Support:</strong> Open an issue at <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">https://github.com/MadB0i/shipsafe/issues</a> describing your editor environment and activation error (never post full license keys or payment details publicly).</li>
+          </ul>
+        </section>
+
+        <section class="spec-section">
+          <h2>3. License Key Deactivation</h2>
+          <p>
+            When a refund is approved and processed, the associated ShipSafe Pro license key and all linked device instances (up to 3 devices) are permanently deactivated and invalidated. Your installed extension will cleanly revert to the MIT-licensed Free plan while retaining full local workspace scanning.
+          </p>
+        </section>
+
+        <section class="spec-section">
+          <h2>4. Payment Processing Timing</h2>
+          <p>
+            Approved refunds are issued via <strong>Dodo Payments</strong> back to your original payment method and typically appear on your statement within 5–10 business days depending on your bank or card network.
+          </p>
+        </section>
+
+        <section class="spec-section" id="support">
+          <h2>5. Contact &amp; Support</h2>
+          <p>
+            For device-limit resets, troubleshooting, or refund inquiries, visit <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">https://github.com/MadB0i/shipsafe/issues</a> or contact billing support via your Dodo Payments purchase receipt.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <div class="footer-inner">
+        <div><strong>ShipSafe</strong> — 100% local code scanning · zero telemetry · MIT License.</div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./terms.html">Terms</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="./refund.html">Refund Policy</a>
+          <a href="https://github.com/MadB0i/shipsafe/issues" target="_blank" rel="noopener noreferrer">Support</a>
+        </div>
+      </div>
+    </footer>
+  </div>
 </body>
 </html>
