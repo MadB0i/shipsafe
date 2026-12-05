@@ -153,7 +153,7 @@ describe('Red-Team QA: Zero network calls & offline guarantee', () => {
       );
 
       if (normalized === allowedLicenseClient) {
-        // License client may use globalThis.fetch strictly for explicit Lemon Squeezy activation/validation,
+        // License client may use globalThis.fetch strictly for explicit Dodo Payments activation/validation/deactivation,
         // never XMLHttpRequest or WebSocket, and must never import scanner/rules.
         assert.equal(/\b(?:XMLHttpRequest|WebSocket)\s*\(/.test(content), false);
         assert.equal(/['"]\.\.\/(?:scanner|rules|prompts|reports|git)/.test(content), false);

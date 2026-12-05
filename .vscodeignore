@@ -3,8 +3,11 @@ test/**
 out/**
 docs/**
 demo-app/**
+demo-fixture/**
+media/demo.mp4
 scripts/**
 .vscode/**
+.github/**
 tsconfig*.json
 esbuild.mjs
 *.vsix

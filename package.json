@@ -7,7 +7,7 @@
   "license": "MIT",
   "icon": "media/icon.png",
   "galleryBanner": {
-    "color": "#09090b",
+    "color": "#080C12",
     "theme": "dark"
   },
   "engines": {
@@ -19,21 +19,21 @@
   ],
   "keywords": [
     "security",
-    "secrets",
-    "vibe-coding",
+    "secret-scanner",
     "cursor",
-    "ai",
+    "windsurf",
+    "static-analysis",
+    "pre-commit",
     "supabase",
-    "firebase",
+    "offline",
     "nextjs",
-    "scanner",
-    "local-first"
+    "vibe-coding"
   ],
   "repository": {
     "type": "git",
     "url": "https://github.com/MadB0i/shipsafe.git"
   },
-  "homepage": "https://github.com/MadB0i/shipsafe#readme",
+  "homepage": "https://madb0i.github.io/shipsafe/",
   "bugs": {
     "url": "https://github.com/MadB0i/shipsafe/issues"
   },
@@ -116,6 +116,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node esbuild.mjs",
+    "compile": "npm run typecheck && npm run build",
     "test": "tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\"",
     "generate:demo": "tsc -p tsconfig.test.json && node out/test/helpers/generateDemoCli.js",
     "generate:icon": "node scripts/generateIcon.mjs",

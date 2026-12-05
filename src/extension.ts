@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { installPreCommitHook } from './git/preCommitHook';
-import { CHECKOUT_URL, PRO_PRICE_LABEL } from './licensing/config';
+import { DODO_CHECKOUT_URL, PRO_PRICE_LABEL } from './licensing/config';
 import { LicenseService } from './licensing/licenseService';
 import { buildMasterFixPrompt, redactSecrets } from './prompts/fixPromptBuilder';
 import { buildMarkdownReport } from './reports/markdownReport';
@@ -894,7 +894,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
       return;
     }
 
-    if (!this.licenseService.isPro()) {
+    if (this.licenseService.getEntitlement().plan !== 'pro') {
       void vscode.window.showInformationMessage(
         'ShipSafe: No active Pro license to deactivate.'
       );
@@ -961,7 +961,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
       typeof vscode.env.openExternal === 'function' &&
       typeof vscode.Uri?.parse === 'function'
     ) {
-      await vscode.env.openExternal(vscode.Uri.parse(CHECKOUT_URL));
+      await vscode.env.openExternal(vscode.Uri.parse(DODO_CHECKOUT_URL));
     }
   }
 

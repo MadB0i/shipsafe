@@ -4,7 +4,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type * as vscode from 'vscode';
-import { LICENSE_SECRET_STORAGE_KEY } from '../../src/licensing/config';
+import {
+  EXPECTED_PRODUCT_ID,
+  LICENSE_SECRET_STORAGE_KEY,
+} from '../../src/licensing/config';
 import type { Finding, ScanResult } from '../../src/types';
 import {
   getMockVscodeState,
@@ -705,10 +708,10 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     globalThis.fetch = (async () =>
       ({
         ok: true,
-        status: 200,
+        status: 201,
         json: async () => ({
-          activated: true,
-          license_key: { status: 'active' },
+          id: 'lki_hook_1',
+          product_id: EXPECTED_PRODUCT_ID ?? 'pdt_test_shipsafe',
         }),
       }) as unknown as Response) as typeof globalThis.fetch;
     try {

@@ -7,6 +7,9 @@ import * as vm from 'node:vm';
 import type * as vscode from 'vscode';
 import {
   CHECKOUT_URL,
+  EXPECTED_PRODUCT_ID,
+  LICENSE_DEACTIVATE_URL,
+  LICENSE_KEY_SECRET_STORAGE_KEY,
   LICENSE_SECRET_STORAGE_KEY,
   PRO_PRICE_LABEL,
 } from '../../src/licensing/config';
@@ -480,11 +483,11 @@ describe('Manifest and Activity Bar icon verification', () => {
     };
 
     assert.equal(pkg.icon, 'media/icon.png');
-    assert.deepEqual(pkg.galleryBanner, { color: '#09090b', theme: 'dark' });
+    assert.deepEqual(pkg.galleryBanner, { color: '#080C12', theme: 'dark' });
     assert.ok(Array.isArray(pkg.keywords) && pkg.keywords.length >= 5);
     assert.equal(pkg.repository?.type, 'git');
     assert.match(pkg.repository?.url ?? '', /^https:\/\/github\.com\//);
-    assert.match(pkg.homepage ?? '', /^https:\/\/github\.com\//);
+    assert.equal(pkg.homepage, 'https://madb0i.github.io/shipsafe/');
     assert.match(pkg.bugs?.url ?? '', /^https:\/\/github\.com\//);
 
     const container = pkg.contributes.viewsContainers.activitybar.find(
@@ -1494,54 +1497,68 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
     state.infoMessageSelection = 'Enter License Key';
     state.inputBoxValue = rawLicenseKey;
 
+    const fetchUrls: string[] = [];
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      ({
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const target = String(url);
+      fetchUrls.push(target);
+      if (target === LICENSE_DEACTIVATE_URL) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+        } as unknown as Response;
+      }
+      return {
         ok: true,
-        status: 200,
+        status: 201,
         json: async () => ({
-          activated: true,
-          license_key: { status: 'active' },
-          instance: { id: 'inst-e2e' },
+          id: 'lki_e2e_1',
+          product_id: EXPECTED_PRODUCT_ID ?? 'pdt_shipsafe_e2e',
+          customer: { email: 'e2e@shipsafe.dev' },
         }),
-      }) as unknown as Response) as typeof globalThis.fetch;
+      } as unknown as Response;
+    }) as typeof globalThis.fetch;
 
     try {
       await state.commands.get('shipsafe.copyAllFixPrompts')!();
+
+      // 3. Pro activation unlocks sidebar cards, SecretStorage (masked metadata + isolated key), and all Pro commands
+      const storedSecret = await state.secrets.get(LICENSE_SECRET_STORAGE_KEY);
+      assert.ok(storedSecret);
+      assert.equal(storedSecret.includes(rawLicenseKey), false);
+      assert.equal(storedSecret.includes('SHIP-...-9999'), true);
+      assert.equal(await state.secrets.get(LICENSE_KEY_SECRET_STORAGE_KEY), rawLicenseKey);
+
+      const proStateMsg = getLatestStateMsg();
+      assert.equal(proStateMsg.payload.plan, 'pro');
+      assert.equal(proStateMsg.payload.licenseKeyMasked, 'SHIP-...-9999');
+      const unlockedProItem = proStateMsg.payload.findings.find((f) => f.ruleId === 'SS-CFG-005');
+      assert.ok(unlockedProItem);
+      assert.equal(unlockedProItem.locked, false);
+      assert.equal(unlockedProItem.relativePath, 'src/pro-cors.ts');
+      assert.ok((unlockedProItem.snippet ?? '').includes('origin'));
+
+      await state.commands.get('shipsafe.copyFixPrompt')!(unlockedProItem.id);
+      assert.match(state.clipboardText, /\[SS-CFG-005\]/);
+
+      state.clipboardText = '';
+      await state.commands.get('shipsafe.copyAllFixPrompts')!();
+      assert.match(state.clipboardText, /\[SS-SEC-001\]/);
+      assert.match(state.clipboardText, /\[SS-CFG-005\]/);
+      assert.equal(state.clipboardText.includes(freeSecret), false);
+
+      await state.commands.get('shipsafe.exportReport')!();
+      assert.equal(state.writtenFiles.length, 1);
+
+      // 4. Deactivate license calls Dodo /licenses/deactivate and reverts sidebar & commands back to Free cleanly
+      await state.commands.get('shipsafe.deactivateLicense')!();
+      assert.equal(fetchUrls.includes(LICENSE_DEACTIVATE_URL), true);
+      assert.equal(await state.secrets.get(LICENSE_SECRET_STORAGE_KEY), undefined);
+      assert.equal(await state.secrets.get(LICENSE_KEY_SECRET_STORAGE_KEY), undefined);
     } finally {
       globalThis.fetch = originalFetch;
     }
-
-    // 3. Pro activation unlocks sidebar cards, SecretStorage (masked), and all Pro commands
-    const storedSecret = await state.secrets.get(LICENSE_SECRET_STORAGE_KEY);
-    assert.ok(storedSecret);
-    assert.equal(storedSecret.includes(rawLicenseKey), false);
-    assert.equal(storedSecret.includes('SHIP-...-9999'), true);
-
-    const proStateMsg = getLatestStateMsg();
-    assert.equal(proStateMsg.payload.plan, 'pro');
-    assert.equal(proStateMsg.payload.licenseKeyMasked, 'SHIP-...-9999');
-    const unlockedProItem = proStateMsg.payload.findings.find((f) => f.ruleId === 'SS-CFG-005');
-    assert.ok(unlockedProItem);
-    assert.equal(unlockedProItem.locked, false);
-    assert.equal(unlockedProItem.relativePath, 'src/pro-cors.ts');
-    assert.ok((unlockedProItem.snippet ?? '').includes('origin'));
-
-    await state.commands.get('shipsafe.copyFixPrompt')!(unlockedProItem.id);
-    assert.match(state.clipboardText, /\[SS-CFG-005\]/);
-
-    state.clipboardText = '';
-    await state.commands.get('shipsafe.copyAllFixPrompts')!();
-    assert.match(state.clipboardText, /\[SS-SEC-001\]/);
-    assert.match(state.clipboardText, /\[SS-CFG-005\]/);
-    assert.equal(state.clipboardText.includes(freeSecret), false);
-
-    await state.commands.get('shipsafe.exportReport')!();
-    assert.equal(state.writtenFiles.length, 1);
-
-    // 4. Deactivate license reverts sidebar & commands back to Free cleanly
-    await state.commands.get('shipsafe.deactivateLicense')!();
-    assert.equal(await state.secrets.get(LICENSE_SECRET_STORAGE_KEY), undefined);
 
     const relockedMsg = getLatestStateMsg();
     assert.equal(relockedMsg.payload.plan, 'free');
