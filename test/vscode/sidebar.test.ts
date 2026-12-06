@@ -1237,7 +1237,7 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
       JSON.stringify({
         plan: 'pro',
         licenseKeyMasked: 'PRO1-...-SYNC',
-        activatedAt: '2026-11-29T00:00:00.000Z',
+        activatedAt: new Date().toISOString(),
       })
     );
 

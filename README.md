@@ -17,6 +17,7 @@
 
 <p>
   <a href="https://madb0i.github.io/shipsafe/"><img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=for-the-badge" alt="Website & Live Preview" /></a>
+  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://img.shields.io/badge/Interactive_Telemetry_Demo-0284c7?style=for-the-badge" alt="Interactive Telemetry Demo" /></a>
   <a href="https://madb0i.github.io/shipsafe/#pricing"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
 </p>
 
@@ -65,6 +66,14 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
 </div>
 </details>
 
+<br />
+
+<div align="center">
+  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://madb0i.github.io/shipsafe/assets/telemetry-loop.gif" alt="ShipSafe Interactive Telemetry Visualizer — 0/100 SS-SEC-003 catch to 100/100 Ready to Ship" width="760" /></a>
+  <br />
+  <sub><b>Live Telemetry Visualizer:</b> Watch <code>SS-SEC-003</code> (<code>sk_live_***REDACTED***</code>) trigger <code>0/100 · DO NOT SHIP</code> and resolve to <code>100/100 · READY TO SHIP</code> in <code>&lt;50ms</code> with <code>0 BYTES SENT</code> — <a href="https://madb0i.github.io/shipsafe/visualizer.html">Open interactive 9:16 / 16:9 canvas</a>.</sub>
+</div>
+
 ---
 
 ## The 3-Step Workflow
@@ -77,7 +86,8 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
 
 ## Installation
 
-- **VS Code / Cursor / Windsurf:** Search **`ShipSafe`** in the **VS Code Marketplace** or **Open VSX Registry** (`vscode >= 1.85.0`).
+- **VS Code:** Search **`ShipSafe`** in the **VS Code Marketplace** (`vscode >= 1.85.0`).
+- **Cursor / Windsurf:** Install **`ShipSafe`** via the **Open VSX Registry** (used by Cursor, Windsurf, and compatible VS Code forks).
 - **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-0.1.0.vsix`).
 
 <details>
@@ -99,6 +109,14 @@ npm run generate:demo
 Then press **`F5`** inside VS Code or Cursor.
 
 </details>
+
+<br />
+
+<div align="center">
+  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://madb0i.github.io/shipsafe/assets/telemetry-loop.gif" alt="ShipSafe Interactive Telemetry Visualizer — 0/100 SS-SEC-003 catch to 100/100 Ready to Ship" width="760" /></a>
+  <br />
+  <sub><b>Live Telemetry Visualizer:</b> Watch <code>SS-SEC-003</code> (<code>sk_live_***REDACTED***</code>) trigger <code>0/100 · DO NOT SHIP</code> and resolve to <code>100/100 · READY TO SHIP</code> in <code>&lt;50ms</code> with <code>0 BYTES SENT</code> — <a href="https://madb0i.github.io/shipsafe/visualizer.html">Open interactive 9:16 / 16:9 canvas</a>.</sub>
+</div>
 
 ---
 
@@ -191,7 +209,7 @@ Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per
 | `SS-SEC-009` | Exposed Private Key Block | `critical` | Pro |
 | `SS-SEC-010` | Hardcoded Slack or Discord Webhook / Bot Token | `high` | Pro |
 
-> **Note on `SS-SEC-006`:** Standard Firebase Web SDK config keys (`apiKey`) are designed to be public in client apps when backed by strict Firebase Security Rules. However, Gemini and unrestricted Google Cloud API keys share the same `AIza` prefix and carry direct billing and quota risk — ShipSafe flags `AIza` keys so you can keep Gemini keys server-side and verify API restrictions.
+> **Note on `SS-SEC-006`:** Standard Firebase Web SDK `apiKey` config values are intentionally public (protected by Firebase Security Rules), whereas Gemini and unrestricted Google Cloud API keys carry direct billing risk. Because both share the identical `AIza` format, ShipSafe's static regex cannot tell them apart, so public Firebase web config keys may trigger false positives.
 
 #### AI-App Misconfigurations (`SS-CFG-001` – `SS-CFG-010`)
 

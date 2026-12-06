@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShipSafe — Interactive Telemetry Visualizer</title>
+  <meta
+    name="description"
+    content="Interactive generative telemetry visualizer showing ShipSafe catching SS-SEC-003 (sk_live_***REDACTED***) locally in <50ms with 0 bytes sent."
+  />
+  <meta name="theme-color" content="#030406" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z' fill='%23080C12' stroke='%23F1F5F9' stroke-width='1.8'/%3E%3Cpath d='M8.85 12.1L11 14.25L15.35 9.75' stroke='%2310B981' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="canonical" href="https://madb0i.github.io/shipsafe/visualizer.html" />
+  <meta property="og:title" content="ShipSafe — Interactive Telemetry Visualizer" />
+  <meta property="og:description" content="0/100 DO NOT SHIP -> 100/100 READY TO SHIP. 100% local static scan with 0 bytes sent and Pre-Commit Guard." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://madb0i.github.io/shipsafe/visualizer.html" />
+  <meta property="og:image" content="https://madb0i.github.io/shipsafe/og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       1. SWISS ARCHITECTURAL DESIGN TOKENS (OBSIDIAN & SWISS PAPER)
+       ============================================================ */
+    :root {
+      --outer-bg: #010102;
+      --bg: #030406;
+      --surface: #07080C;
+      --ink: #F2F4F8;
+      --ink-dim: rgba(242, 244, 248, 0.56);
+      --ink-faint: rgba(242, 244, 248, 0.34);
+      --line: rgba(255, 255, 255, 0.12);
+      --line-strong: rgba(255, 255, 255, 0.28);
+      --accent: #FF2A3C;
+      --accent-soft: rgba(255, 42, 60, 0.16);
+      --pass: #E2FFF5;
+      --pass-accent: #10B981;
+      --pass-soft: rgba(16, 185, 129, 0.15);
+      --ctrl-bg: rgba(8, 10, 14, 0.94);
+      --ctrl-border: rgba(255, 255, 255, 0.16);
+    }
+
+    body[data-theme="paper"] {
+      --outer-bg: #DFDDD5;
+      --bg: #F3F1EA;
+      --surface: #ECE9DF;
+      --ink: #161616;
+      --ink-dim: rgba(22, 22, 22, 0.60);
+      --ink-faint: rgba(22, 22, 22, 0.36);
+      --line: rgba(22, 22, 22, 0.16);
+      --line-strong: rgba(22, 22, 22, 0.36);
+      --accent: #D9381E;
+      --accent-soft: rgba(217, 56, 30, 0.12);
+      --pass: #0B4F3A;
+      --pass-accent: #0A7A58;
+      --pass-soft: rgba(10, 122, 88, 0.12);
+      --ctrl-bg: rgba(243, 241, 234, 0.94);
+      --ctrl-border: rgba(22, 22, 22, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background: var(--outer-bg);
+      color: var(--ink);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.25s ease;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* ============================================================
+       2. STAGE VIEWPORT (9:16 REELS DEFAULT / 16:9 WIDESCREEN)
+       ============================================================ */
+    #stage-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 14px 76px 14px;
+      transition: padding 0.25s ease;
+    }
+
+    body.clean-mode #stage-shell,
+    body.embed-mode #stage-shell {
+      padding: 0;
+    }
+
+    #stage {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  background-color 0.25s ease,
+                  border-color 0.25s ease;
+    }
+
+    body.clean-mode #stage,
+    body.embed-mode #stage {
+      border-color: transparent;
+    }
+
+    #stage.ratio-9-16 {
+      aspect-ratio: 9 / 16;
+      height: min(86vh, 860px);
+      max-width: 96vw;
+    }
+
+    body.clean-mode #stage.ratio-9-16 {
+      height: 100vh;
+      max-width: 100vw;
+    }
+
+    #stage.ratio-16-9 {
+      aspect-ratio: 16 / 9;
+      width: min(94vw, 1220px);
+      max-height: 82vh;
+    }
+
+    body.clean-mode #stage.ratio-16-9 {
+      width: min(100vw, calc(100vh * 16 / 9));
+      max-height: 100vh;
+    }
+
+    body.embed-mode #stage.ratio-16-9,
+    body.embed-mode #stage.ratio-9-16 {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+    }
+
+    /* ============================================================
+       3. TOP SWISS TELEMETRY STRIP
+       ============================================================ */
+    .hud-top {
+      position: relative;
+      z-index: 10;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+
+    .timeline-rail {
+      position: relative;
+      height: 3px;
+      width: 100%;
+      background: var(--line);
+      overflow: hidden;
+    }
+
+    #timeline-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ink);
+      transition: background-color 0.2s ease;
+    }
+
+    .hud-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      font-size: 9px;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-cell {
+      padding: 6px 8px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .metric-cell:last-child {
+      border-right: none;
+    }
+
+    .metric-label {
+      color: var(--ink-faint);
+      font-size: 7.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric-val {
+      color: var(--ink);
+      font-weight: 600;
+      font-size: clamp(8px, 1.5vw, 9.5px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric-val.alert {
+      color: var(--accent);
+    }
+
+    .metric-val.pass {
+      color: var(--pass-accent);
+    }
+
+    /* ============================================================
+       4. MAIN CANVAS ZONE (CAPILLARY DENDRITE CANOPY)
+       ============================================================ */
+    #canopy-zone {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #canopy-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Phase 1 Editorial Hook Overlay */
+    #hook-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .hook-kicker {
+      font-size: 9px;
+      letter-spacing: 0.20em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      border: 1px solid var(--line-strong);
+      padding: 4px 10px;
+      margin-bottom: 14px;
+      background: var(--bg);
+    }
+
+    .hook-title {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-weight: 700;
+      font-size: clamp(20px, 3.2vw, 30px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      text-transform: uppercase;
+      text-align: center;
+      color: var(--ink);
+      max-width: 90%;
+    }
+
+    .hook-cmd {
+      margin-top: 22px;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      padding: 7px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cmd-prompt {
+      color: var(--ink-dim);
+    }
+
+    .cmd-caret {
+      display: inline-block;
+      width: 6px;
+      height: 12px;
+      background: var(--ink);
+    }
+
+    /* Phase 3 Breach Alert Banner (0/100 · DO NOT SHIP) */
+    #breach-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 9;
+      border: 1px solid var(--accent);
+      background: var(--bg);
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: clamp(8px, 1.4vw, 9.5px);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    /* Phase 4 Minimalist Brand Lockup (100/100 · READY TO SHIP) */
+    #brand-lockup {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 9;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      padding: 12px 20px;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      min-width: min(280px, 88%);
+    }
+
+    .brand-name {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      margin-top: 4px;
+      font-size: 8.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    .brand-tag {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+      font-size: 8.5px;
+      letter-spacing: 0.16em;
+      color: var(--pass-accent);
+      font-weight: 700;
+    }
+
+    /* ============================================================
+       5. BOTTOM DATA-ART SUB-PANELS (RADIAL FANS + MATRIX)
+       ============================================================ */
+    .hud-bottom {
+      position: relative;
+      z-index: 10;
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+      display: grid;
+      grid-template-rows: auto auto;
+    }
+
+    #stage.ratio-16-9 .hud-bottom {
+      grid-template-rows: 1fr;
+      grid-template-columns: 1.25fr 1fr;
+    }
+
+    .micro-graphs-wrap {
+      border-bottom: 1px solid var(--line);
+      height: 76px;
+      position: relative;
+    }
+
+    #stage.ratio-16-9 .micro-graphs-wrap {
+      border-bottom: none;
+      border-right: 1px solid var(--line);
+      height: 88px;
+    }
+
+    #micro-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Tactical Verification Matrix */
+    .matrix-panel {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .matrix-col {
+      padding: 6px 5px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .matrix-col:last-child {
+      border-right: none;
+    }
+
+    .matrix-key {
+      color: var(--ink-faint);
+      font-size: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .matrix-state {
+      font-weight: 700;
+      font-size: 8px;
+      color: var(--ink-dim);
+      padding: 2px 3px;
+      border: 1px solid var(--line);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .matrix-state.is-scan {
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+
+    .matrix-state.is-blocked {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .matrix-state.is-pass {
+      color: var(--pass-accent);
+      border-color: var(--pass-accent);
+      background: var(--pass-soft);
+    }
+
+    /* Loop Seam Curtain */
+    #loop-curtain {
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    /* ============================================================
+       6. FLOATING STUDIO CONTROL BAR (STANDALONE & HOVER-REVEAL EMBED)
+       ============================================================ */
+    #controls {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--ctrl-border);
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: 96vw;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    body.clean-mode #controls {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 18px);
+    }
+
+    /* Top control bar hidden unless hovered inside Landing Page embed */
+    body.embed-mode #controls {
+      top: 44px;
+      bottom: auto;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -8px);
+      max-width: calc(100vw - 16px);
+    }
+
+    body.embed-mode:hover #controls,
+    body.embed-mode:focus-within #controls {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+
+    body.embed-mode .standalone-only {
+      display: none;
+    }
+
+    .ctrl-btn {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--ctrl-border);
+      padding: 5px 9px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:hover {
+      border-color: var(--ink);
+    }
+
+    .ctrl-btn:focus-visible {
+      outline: 2px solid var(--pass-accent);
+      outline-offset: 2px;
+    }
+
+    .ctrl-btn.active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+    }
+
+    .ctrl-group .ctrl-btn + .ctrl-btn {
+      border-left: none;
+    }
+
+    #scrubber {
+      width: 120px;
+      accent-color: var(--ink);
+      cursor: pointer;
+    }
+
+    #time-display {
+      font-variant-numeric: tabular-nums;
+      min-width: 44px;
+      color: var(--ink-dim);
+    }
+
+    #clean-toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--ctrl-border);
+      color: var(--ink);
+      padding: 6px 12px;
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #clean-toast.show {
+      opacity: 1;
+    }
+
+    @media (max-width: 560px) {
+      body:not(.embed-mode):not(.clean-mode) #stage-shell {
+        padding: 8px 8px 132px 8px;
+      }
+      #controls {
+        bottom: 8px;
+        gap: 5px;
+        padding: 6px 8px;
+        width: calc(100vw - 16px);
+        max-width: calc(100vw - 16px);
+      }
+      .ctrl-btn {
+        padding: 4px 6px;
+        font-size: 8px;
+        letter-spacing: 0.06em;
+      }
+      #scrubber {
+        width: 68px;
+      }
+      #time-display {
+        font-size: 8.5px;
+        min-width: 34px;
+      }
+    }
+
+    @media (max-height: 360px) {
+      .metric-cell {
+        padding: 3px 5px;
+        gap: 0;
+      }
+      .metric-label,
+      .matrix-key,
+      .hook-kicker {
+        display: none;
+      }
+      .metric-val {
+        font-size: 7.5px;
+      }
+      .micro-graphs-wrap,
+      #stage.ratio-16-9 .micro-graphs-wrap {
+        height: 34px;
+      }
+      .matrix-col {
+        padding: 3px 4px;
+        gap: 2px;
+      }
+      .matrix-state {
+        font-size: 7px;
+        padding: 1px 2px;
+      }
+      #hook-overlay {
+        padding: 8px;
+      }
+      .hook-title {
+        font-size: 13px;
+      }
+      .hook-cmd {
+        margin-top: 6px;
+        padding: 3px 7px;
+        font-size: 8px;
+      }
+      .cmd-caret {
+        height: 9px;
+      }
+      #breach-banner {
+        top: 4px;
+        left: 4px;
+        right: 4px;
+        padding: 3px 6px;
+        font-size: 7px;
+      }
+      #brand-lockup {
+        bottom: 6px;
+        padding: 5px 10px;
+        min-width: 0;
+      }
+      .brand-name {
+        font-size: 12px;
+        letter-spacing: 0.14em;
+      }
+      .brand-sub {
+        font-size: 6.5px;
+        margin-top: 2px;
+      }
+      .brand-tag {
+        margin-top: 3px;
+        padding-top: 3px;
+        font-size: 7px;
+      }
+      body.embed-mode #controls {
+        top: 26px;
+        padding: 4px 6px;
+        gap: 4px;
+      }
+      body.embed-mode .ctrl-btn {
+        padding: 3px 5px;
+        font-size: 7.5px;
+      }
+    }
+  </style>
+</head>
+<body data-theme="obsidian">
+
+  <div id="clean-toast">CLEAN RECORD MODE — PRESS [H] TO RESTORE CONTROLS</div>
+
+  <div id="stage-shell">
+    <div id="stage" class="ratio-9-16">
+      <!-- TOP SWISS TELEMETRY STRIP -->
+      <header class="hud-top">
+        <div class="timeline-rail">
+          <div id="timeline-fill"></div>
+        </div>
+        <div class="hud-metrics">
+          <div class="metric-cell">
+            <span class="metric-label">LAUNCH SCORE</span>
+            <span id="m-score" class="metric-val">READY · --/100</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">COVERAGE</span>
+            <span id="m-rules" class="metric-val">20 RULES</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">SCAN SPEED</span>
+            <span id="m-latency" class="metric-val">&lt;50MS LOCAL</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">PRIVACY</span>
+            <span id="m-privacy" class="metric-val pass">0 BYTES SENT</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- MAIN CAPILLARY DENDRITE CANVAS -->
+      <main id="canopy-zone">
+        <canvas id="canopy-canvas"></canvas>
+
+        <!-- Phase 1 Editorial Hook -->
+        <div id="hook-overlay">
+          <div class="hook-kicker">PRE-COMMIT GUARD // 0 BYTES SENT</div>
+          <h1 class="hook-title">ONE PUSH AWAY<br/>FROM A LEAK.</h1>
+          <div class="hook-cmd">
+            <span class="cmd-prompt">$</span>
+            <span id="cmd-text"></span>
+            <span id="cmd-caret" class="cmd-caret"></span>
+          </div>
+        </div>
+
+        <!-- Phase 3 Breach Strip -->
+        <div id="breach-banner">
+          <span>0/100 · DO NOT SHIP</span>
+          <span>SS-SEC-003 · BLOCKED</span>
+        </div>
+
+        <!-- Phase 4 Minimalist Brand Lockup -->
+        <div id="brand-lockup">
+          <div class="brand-name">SHIPSAFE</div>
+          <div class="brand-sub">0 BYTES SENT · &lt;50MS LOCAL · 20 RULES</div>
+          <div class="brand-tag">100/100 · READY TO SHIP</div>
+        </div>
+      </main>
+
+      <!-- BOTTOM MICRO-GRAPHS & VERIFICATION MATRIX -->
+      <footer class="hud-bottom">
+        <div class="micro-graphs-wrap">
+          <canvas id="micro-canvas"></canvas>
+        </div>
+        <div class="matrix-panel">
+          <div class="matrix-col">
+            <span class="matrix-key">SS-SEC-003</span>
+            <span id="st-secrets" class="matrix-state">WAIT</span>
+          </div>
+          <div class="matrix-col">
+            <span class="matrix-key">PRE-COMMIT GUARD</span>
+            <span id="st-guard" class="matrix-state">ARMED</span>
+          </div>
+          <div class="matrix-col">
+            <span class="matrix-key">20 RULES</span>
+            <span id="st-rules" class="matrix-state">WAIT</span>
+          </div>
+          <div class="matrix-col">
+            <span class="matrix-key">&lt;50MS LOCAL</span>
+            <span id="st-speed" class="matrix-state">WAIT</span>
+          </div>
+          <div class="matrix-col">
+            <span class="matrix-key">PRIVACY</span>
+            <span id="st-offline" class="matrix-state is-pass">0 BYTES SENT</span>
+          </div>
+        </div>
+      </footer>
+
+      <div id="loop-curtain"></div>
+    </div>
+  </div>
+
+  <!-- STUDIO CONTROL BAR -->
+  <div id="controls">
+    <a class="ctrl-btn standalone-only" href="./">← SHIPSAFE</a>
+    <button id="btn-play" class="ctrl-btn active">PAUSE</button>
+    <button id="btn-restart" class="ctrl-btn">RESTART (R)</button>
+    <input id="scrubber" type="range" min="0" max="9.5" step="0.01" value="0" aria-label="Timeline scrubber" />
+    <span id="time-display">0.00S</span>
+
+    <div class="ctrl-group">
+      <button id="btn-916" class="ctrl-btn active">9:16 REELS</button>
+      <button id="btn-169" class="ctrl-btn">16:9 WEB</button>
+    </div>
+
+    <div class="ctrl-group">
+      <button id="btn-obsidian" class="ctrl-btn active">OBSIDIAN</button>
+      <button id="btn-paper" class="ctrl-btn">SWISS PAPER</button>
+    </div>
+
+    <button id="btn-clean" class="ctrl-btn standalone-only">CLEAN RECORD (H)</button>
+  </div>
+
+  <script>
+    (function () {
+      const DURATION = 9.5;
+      const params = new URLSearchParams(window.location.search);
+      const isEmbed = params.get('embed') === '1';
+      const initialClean = params.get('clean') === '1';
+      const initialRatio = params.get('ratio') === '16:9' || isEmbed ? '16:9' : '9:16';
+      const initialTheme = params.get('theme') === 'paper' ? 'paper' : 'obsidian';
+
+      const state = {
+        t: 0,
+        playing: true,
+        theme: initialTheme,
+        aspect: initialRatio,
+        cleanMode: initialClean,
+        embedMode: isEmbed,
+        lastTs: 0,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        cw: 0, ch: 0,
+        mw: 0, mh: 0,
+      };
+
+      const stage = document.getElementById('stage');
+      const canopyCanvas = document.getElementById('canopy-canvas');
+      const cCtx = canopyCanvas.getContext('2d');
+      const microCanvas = document.getElementById('micro-canvas');
+      const mCtx = microCanvas.getContext('2d');
+
+      const timelineFill = document.getElementById('timeline-fill');
+      const mScore = document.getElementById('m-score');
+      const mLatency = document.getElementById('m-latency');
+      const mPrivacy = document.getElementById('m-privacy');
+
+      const hookOverlay = document.getElementById('hook-overlay');
+      const cmdText = document.getElementById('cmd-text');
+      const cmdCaret = document.getElementById('cmd-caret');
+      const breachBanner = document.getElementById('breach-banner');
+      const brandLockup = document.getElementById('brand-lockup');
+      const loopCurtain = document.getElementById('loop-curtain');
+
+      const stSecrets = document.getElementById('st-secrets');
+      const stGuard = document.getElementById('st-guard');
+      const stRules = document.getElementById('st-rules');
+      const stSpeed = document.getElementById('st-speed');
+
+      const btnPlay = document.getElementById('btn-play');
+      const btnRestart = document.getElementById('btn-restart');
+      const scrubber = document.getElementById('scrubber');
+      const timeDisplay = document.getElementById('time-display');
+      const btn916 = document.getElementById('btn-916');
+      const btn169 = document.getElementById('btn-169');
+      const btnObsidian = document.getElementById('btn-obsidian');
+      const btnPaper = document.getElementById('btn-paper');
+      const btnClean = document.getElementById('btn-clean');
+      const cleanToast = document.getElementById('clean-toast');
+
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x), 3);
+      const easeInOutCubic = (x) => {
+        const t = clamp(x);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      };
+
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s += 0x6D2B79F5;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ============================================================
+      // 2. PRECOMPUTED CAPILLARY DENDRITE CANOPY (340+ FILAMENTS)
+      // ============================================================
+      const filaments = [];
+      const dustNodes = [];
+      const tracePath = [];
+
+      function buildCapillaryCanopy() {
+        filaments.length = 0;
+        dustNodes.length = 0;
+        tracePath.length = 0;
+
+        const rng = createRng(42079);
+        const rootX = 0.5;
+        const rootY = 0.94;
+
+        function growBranch(x0, y0, angle, length, depth, maxDepth, isTraceSeed) {
+          const x1 = clamp(x0 + Math.cos(angle) * length, 0.04, 0.96);
+          const y1 = clamp(y0 + Math.sin(angle) * length, 0.11, 0.95);
+
+          const bend1 = (rng() - 0.5) * length * 0.45;
+          const bend2 = (rng() - 0.5) * length * 0.45;
+          const perpX = -Math.sin(angle);
+          const perpY = Math.cos(angle);
+
+          const cx1 = lerp(x0, x1, 0.33) + perpX * bend1;
+          const cy1 = lerp(y0, y1, 0.33) + perpY * bend1;
+          const cx2 = lerp(x0, x1, 0.68) + perpX * bend2;
+          const cy2 = lerp(y0, y1, 0.68) + perpY * bend2;
+
+          const seg = {
+            x0, y0, cx1, cy1, cx2, cy2, x1, y1,
+            depth,
+            width: Math.max(0.45, (maxDepth - depth + 1) * 0.28),
+            isTrace: isTraceSeed,
+            phase: rng() * Math.PI * 2,
+          };
+          filaments.push(seg);
+          if (isTraceSeed) tracePath.push(seg);
+
+          if (depth >= 2 && rng() < 0.55) {
+            dustNodes.push({
+              x: x1,
+              y: y1,
+              r: 0.7 + rng() * 1.1,
+              phase: rng() * Math.PI * 2,
+              speed: 0.6 + rng() * 1.2,
+            });
+          }
+
+          if (depth >= maxDepth) return;
+
+          const branches = depth === 0 ? 5 : (depth <= 2 ? 3 : 2);
+          const spread = depth === 0 ? 1.15 : (depth === 1 ? 0.72 : 0.56);
+          const traceChildIdx = isTraceSeed
+            ? (depth === 0 ? 3 : (depth % 2 === 0 ? 1 : 0))
+            : -1;
+
+          for (let i = 0; i < branches; i++) {
+            const frac = branches === 1 ? 0 : (i / (branches - 1)) - 0.5;
+            const jitter = (rng() - 0.5) * 0.22;
+            const nextAngle = angle + frac * spread + jitter;
+            const biasedAngle = lerp(nextAngle, -Math.PI / 2 + (x1 - 0.5) * 0.9, 0.18);
+            const nextLen = length * (0.72 + rng() * 0.16);
+            growBranch(x1, y1, biasedAngle, nextLen, depth + 1, maxDepth, i === traceChildIdx);
+          }
+        }
+
+        growBranch(rootX, rootY, -Math.PI / 2, 0.165, 0, 5, true);
+      }
+
+      buildCapillaryCanopy();
+
+      function evalBezier(seg, u) {
+        const inv = 1 - u;
+        return {
+          x: inv * inv * inv * seg.x0 + 3 * inv * inv * u * seg.cx1 + 3 * inv * u * u * seg.cx2 + u * u * u * seg.x1,
+          y: inv * inv * inv * seg.y0 + 3 * inv * inv * u * seg.cy1 + 3 * inv * u * u * seg.cy2 + u * u * u * seg.y1,
+        };
+      }
+
+      function resizeCanvases() {
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const cRect = canopyCanvas.parentElement.getBoundingClientRect();
+        state.cw = cRect.width;
+        state.ch = cRect.height;
+        canopyCanvas.width = Math.round(cRect.width * state.dpr);
+        canopyCanvas.height = Math.round(cRect.height * state.dpr);
+        cCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+        const mRect = microCanvas.parentElement.getBoundingClientRect();
+        state.mw = mRect.width;
+        state.mh = mRect.height;
+        microCanvas.width = Math.round(mRect.width * state.dpr);
+        microCanvas.height = Math.round(mRect.height * state.dpr);
+        mCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      const ro = new ResizeObserver(() => {
+        resizeCanvases();
+        render(state.t);
+      });
+      ro.observe(stage);
+
+      function getPalette() {
+        if (state.theme === 'paper') {
+          return {
+            bg: '#F3F1EA',
+            grid: 'rgba(22, 22, 22, 0.08)',
+            filamentBase: 'rgba(22, 22, 22, 0.22)',
+            filamentLit: 'rgba(22, 22, 22, 0.85)',
+            dust: 'rgba(22, 22, 22, 0.35)',
+            scanline: '#161616',
+            traceCore: '#D9381E',
+            traceBloom: 'rgba(217, 56, 30, 0.32)',
+            passCore: '#0A7A58',
+            passBloom: 'rgba(10, 122, 88, 0.28)',
+            ink: '#161616',
+            inkDim: 'rgba(22, 22, 22, 0.55)',
+            labelBg: '#F3F1EA',
+          };
+        }
+        return {
+          bg: '#030406',
+          grid: 'rgba(255, 255, 255, 0.055)',
+          filamentBase: 'rgba(210, 225, 245, 0.16)',
+          filamentLit: 'rgba(235, 246, 255, 0.88)',
+          dust: 'rgba(230, 242, 255, 0.42)',
+          scanline: '#EAF4FF',
+          traceCore: '#FFFFFF',
+          traceBloom: 'rgba(255, 42, 60, 0.85)',
+          passCore: '#E6FFF6',
+          passBloom: 'rgba(16, 185, 129, 0.72)',
+          ink: '#F2F4F8',
+          inkDim: 'rgba(242, 244, 248, 0.55)',
+          labelBg: '#030406',
+        };
+      }
+
+      function renderCanopy(t, pal) {
+        const w = state.cw;
+        const h = state.ch;
+        if (!w || !h) return;
+
+        cCtx.clearRect(0, 0, w, h);
+
+        cCtx.strokeStyle = pal.grid;
+        cCtx.lineWidth = 1;
+        const cols = state.aspect === '9:16' ? 6 : 10;
+        const rows = 8;
+        cCtx.beginPath();
+        for (let i = 1; i < cols; i++) {
+          const x = Math.round((w / cols) * i) + 0.5;
+          cCtx.moveTo(x, 0);
+          cCtx.lineTo(x, h);
+        }
+        for (let j = 1; j < rows; j++) {
+          const y = Math.round((h / rows) * j) + 0.5;
+          cCtx.moveTo(0, y);
+          cCtx.lineTo(w, y);
+        }
+        cCtx.stroke();
+
+        const canopyAlpha = clamp((t - 1.45) / 0.65);
+        if (canopyAlpha <= 0) return;
+
+        cCtx.save();
+        cCtx.globalAlpha = canopyAlpha;
+
+        const scanProgress = clamp((t - 1.8) / 2.8);
+        const scanY = lerp(h * 0.96, h * 0.08, easeInOutCubic(scanProgress));
+        const scanActive = t >= 1.8 && t <= 4.65;
+
+        for (let i = 0; i < filaments.length; i++) {
+          const f = filaments[i];
+          const x0 = f.x0 * w, y0 = f.y0 * h;
+          const cx1 = f.cx1 * w, cy1 = f.cy1 * h;
+          const cx2 = f.cx2 * w, cy2 = f.cy2 * h;
+          const x1 = f.x1 * w, y1 = f.y1 * h;
+
+          let lit = 0;
+          if (scanActive) {
+            const midY = (y0 + y1) * 0.5;
+            const dist = Math.abs(midY - scanY);
+            if (dist < h * 0.11) {
+              lit = 1 - dist / (h * 0.11);
+            }
+          }
+
+          cCtx.beginPath();
+          cCtx.moveTo(x0, y0);
+          cCtx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+          cCtx.lineWidth = f.width + lit * 0.65;
+          cCtx.strokeStyle = lit > 0.15 ? pal.filamentLit : pal.filamentBase;
+          cCtx.stroke();
+        }
+
+        cCtx.fillStyle = pal.dust;
+        for (let i = 0; i < dustNodes.length; i++) {
+          const d = dustNodes[i];
+          const dx = Math.sin(t * d.speed + d.phase) * 1.4;
+          const dy = Math.cos(t * d.speed * 0.8 + d.phase) * 1.4;
+          cCtx.fillRect(d.x * w + dx, d.y * h + dy, d.r, d.r);
+        }
+
+        if (scanActive) {
+          const fade = Math.sin(scanProgress * Math.PI);
+          cCtx.save();
+          cCtx.globalAlpha = fade * 0.9;
+          cCtx.strokeStyle = pal.scanline;
+          cCtx.lineWidth = 1.2;
+          cCtx.shadowColor = pal.scanline;
+          cCtx.shadowBlur = 12;
+          cCtx.beginPath();
+          cCtx.moveTo(0, scanY);
+          cCtx.lineTo(w, scanY);
+          cCtx.stroke();
+          cCtx.restore();
+        }
+
+        if (t >= 4.6 && tracePath.length > 0) {
+          const traceProg = easeOutCubic(clamp((t - 4.6) / 0.72));
+          const isPass = t >= 7.2;
+          const totalSegs = tracePath.length;
+          const exactSeg = traceProg * totalSegs;
+
+          const bloomColor = isPass ? pal.passBloom : pal.traceBloom;
+          const coreColor = isPass ? pal.passCore : pal.traceCore;
+
+          const passes = [
+            { width: 7.5, color: bloomColor, blur: 18, alpha: 0.45 },
+            { width: 3.2, color: bloomColor, blur: 10, alpha: 0.85 },
+            { width: 1.5, color: coreColor, blur: 4, alpha: 1.0 },
+          ];
+
+          for (const p of passes) {
+            cCtx.save();
+            cCtx.lineWidth = p.width;
+            cCtx.strokeStyle = p.color;
+            cCtx.shadowColor = p.color;
+            cCtx.shadowBlur = p.blur;
+            cCtx.globalAlpha = p.alpha * canopyAlpha;
+            cCtx.beginPath();
+
+            for (let s = 0; s < totalSegs; s++) {
+              if (s >= exactSeg) break;
+              const seg = tracePath[s];
+              const localU = Math.min(1, exactSeg - s);
+
+              if (localU >= 0.999) {
+                cCtx.moveTo(seg.x0 * w, seg.y0 * h);
+                cCtx.bezierCurveTo(seg.cx1 * w, seg.cy1 * h, seg.cx2 * w, seg.cy2 * h, seg.x1 * w, seg.y1 * h);
+              } else {
+                const steps = 14;
+                const p0 = evalBezier(seg, 0);
+                cCtx.moveTo(p0.x * w, p0.y * h);
+                for (let k = 1; k <= steps; k++) {
+                  const pt = evalBezier(seg, (k / steps) * localU);
+                  cCtx.lineTo(pt.x * w, pt.y * h);
+                }
+              }
+            }
+            cCtx.stroke();
+            cCtx.restore();
+          }
+
+          if (t >= 5.25) {
+            const target = tracePath[tracePath.length - 1];
+            const tx = target.x1 * w;
+            const ty = target.y1 * h;
+            const root = tracePath[0];
+            const rx = root.x0 * w;
+            const ry = root.y0 * h;
+
+            const lockAlpha = easeOutCubic(clamp((t - 5.25) / 0.25));
+            const ringColor = isPass ? pal.passCore : (state.theme === 'paper' ? '#D9381E' : '#FF2A3C');
+
+            cCtx.save();
+            cCtx.globalAlpha = lockAlpha;
+
+            const pulse = ((t - 5.25) * 1.4) % 1;
+            cCtx.beginPath();
+            cCtx.arc(tx, ty, 6 + pulse * 28, 0, Math.PI * 2);
+            cCtx.strokeStyle = ringColor;
+            cCtx.globalAlpha = (1 - pulse) * 0.65 * lockAlpha;
+            cCtx.lineWidth = 1;
+            cCtx.stroke();
+
+            cCtx.globalAlpha = lockAlpha;
+            cCtx.strokeStyle = ringColor;
+            cCtx.lineWidth = 1.2;
+            const r = 11;
+            cCtx.beginPath();
+            cCtx.arc(tx, ty, r, 0, Math.PI * 2);
+            cCtx.moveTo(tx - r - 6, ty); cCtx.lineTo(tx - r + 3, ty);
+            cCtx.moveTo(tx + r - 3, ty); cCtx.lineTo(tx + r + 6, ty);
+            cCtx.moveTo(tx, ty - r - 6); cCtx.lineTo(tx, ty - r + 3);
+            cCtx.moveTo(tx, ty + r - 3); cCtx.lineTo(tx, ty + r + 6);
+            cCtx.stroke();
+
+            cCtx.fillStyle = coreColor;
+            cCtx.beginPath();
+            cCtx.arc(tx, ty, 3, 0, Math.PI * 2);
+            cCtx.fill();
+
+            if (t < 7.35) {
+              const calloutAlpha = t > 7.1 ? clamp((7.35 - t) / 0.25) : lockAlpha;
+              cCtx.globalAlpha = calloutAlpha;
+
+              const goLeft = tx > w * 0.52;
+              const lx = goLeft ? tx - 26 : tx + 26;
+              const ly = Math.max(46, ty - 14);
+              const boxW = Math.min(224, w * 0.66);
+              const boxX = goLeft ? Math.max(10, lx - boxW) : Math.min(w - boxW - 10, lx);
+
+              cCtx.strokeStyle = ringColor;
+              cCtx.lineWidth = 1;
+              cCtx.beginPath();
+              cCtx.moveTo(tx + (goLeft ? -r : r), ty);
+              cCtx.lineTo(lx, ly + 14);
+              cCtx.lineTo(goLeft ? boxX + boxW : boxX, ly + 14);
+              cCtx.stroke();
+
+              cCtx.fillStyle = pal.labelBg;
+              cCtx.fillRect(boxX, ly, boxW, 44);
+              cCtx.strokeStyle = ringColor;
+              cCtx.strokeRect(boxX + 0.5, ly + 0.5, boxW - 1, 43);
+
+              cCtx.font = '700 8.5px "JetBrains Mono", monospace';
+              cCtx.fillStyle = ringColor;
+              cCtx.fillText('RULE: SS-SEC-003 (CRITICAL)', boxX + 8, ly + 14);
+
+              cCtx.font = '500 8px "JetBrains Mono", monospace';
+              cCtx.fillStyle = pal.ink;
+              cCtx.fillText('FILE: src/lib/stripe.ts:4', boxX + 8, ly + 26);
+
+              cCtx.fillStyle = pal.inkDim;
+              cCtx.fillText('MASK: sk_live_***REDACTED***', boxX + 8, ly + 37);
+
+              const rTagW = 114;
+              const rTagX = rx - rTagW / 2;
+              const rTagY = ry - 22;
+              cCtx.fillStyle = pal.labelBg;
+              cCtx.fillRect(rTagX, rTagY, rTagW, 16);
+              cCtx.strokeStyle = pal.inkDim;
+              cCtx.strokeRect(rTagX + 0.5, rTagY + 0.5, rTagW - 1, 15);
+              cCtx.font = '600 8px "JetBrains Mono", monospace';
+              cCtx.fillStyle = pal.ink;
+              cCtx.textAlign = 'center';
+              cCtx.fillText('PRE-COMMIT GUARD', rx, rTagY + 11);
+              cCtx.textAlign = 'left';
+            }
+
+            cCtx.restore();
+          }
+        }
+
+        cCtx.fillStyle = pal.ink;
+        cCtx.fillRect(0.5 * w - 2.5, 0.94 * h - 2.5, 5, 5);
+        cCtx.restore();
+      }
+
+      function renderMicroGraphs(t, pal) {
+        const w = state.mw;
+        const h = state.mh;
+        if (!w || !h) return;
+
+        mCtx.clearRect(0, 0, w, h);
+
+        const isBreach = t >= 4.6 && t < 7.2;
+        const isPass = t >= 7.2;
+        const scanAmt = clamp((t - 1.8) / 2.6);
+
+        const fanZoneW = w * 0.62;
+        const sparkX = fanZoneW;
+        const sparkW = w - fanZoneW;
+
+        mCtx.strokeStyle = pal.grid;
+        mCtx.lineWidth = 1;
+        mCtx.beginPath();
+        mCtx.moveTo(Math.round(sparkX) + 0.5, 0);
+        mCtx.lineTo(Math.round(sparkX) + 0.5, h);
+        mCtx.stroke();
+
+        const fanLabels = ['RULES', 'REDACT', 'ENTROPY', 'GUARD'];
+        const cellW = fanZoneW / 4;
+        const radius = Math.min(cellW * 0.38, h * 0.48);
+        const cy = h - 18;
+
+        for (let i = 0; i < 4; i++) {
+          const cx = cellW * (i + 0.5);
+          const sweep = easeOutCubic(clamp(scanAmt * 1.15 - i * 0.12));
+          const spokes = 11;
+
+          mCtx.beginPath();
+          mCtx.arc(cx, cy, radius, Math.PI, Math.PI * 2);
+          mCtx.strokeStyle = pal.grid;
+          mCtx.lineWidth = 1;
+          mCtx.stroke();
+
+          const activeColor = (i === 2 && isBreach)
+            ? (state.theme === 'paper' ? '#D9381E' : '#FF2A3C')
+            : (isPass ? pal.passCore : pal.ink);
+
+          for (let s = 0; s <= spokes; s++) {
+            const frac = s / spokes;
+            if (frac > sweep) break;
+            const ang = Math.PI + frac * Math.PI;
+            const len = radius * (0.65 + 0.35 * Math.sin(t * 4 + i * 2 + s));
+            mCtx.beginPath();
+            mCtx.moveTo(cx, cy);
+            mCtx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+            mCtx.strokeStyle = activeColor;
+            mCtx.globalAlpha = 0.25 + 0.65 * frac;
+            mCtx.lineWidth = 0.9;
+            mCtx.stroke();
+          }
+
+          mCtx.globalAlpha = 1;
+          mCtx.font = '600 7.5px "JetBrains Mono", monospace';
+          mCtx.fillStyle = pal.inkDim;
+          mCtx.textAlign = 'center';
+          mCtx.fillText(fanLabels[i], cx, h - 5);
+        }
+
+        const pad = 8;
+        const innerW = sparkW - pad * 2;
+        const midY = h * 0.46;
+        const amp = isBreach ? h * 0.28 : (t >= 1.8 && t < 7.2 ? h * 0.18 : h * 0.06);
+
+        const waveColors = [
+          isBreach ? (state.theme === 'paper' ? '#D9381E' : '#FF2A3C') : (isPass ? pal.passCore : pal.ink),
+          pal.inkDim,
+        ];
+
+        for (let wIdx = 0; wIdx < 2; wIdx++) {
+          mCtx.beginPath();
+          for (let x = 0; x <= innerW; x += 2) {
+            const nx = x / innerW;
+            const env = Math.sin(nx * Math.PI);
+            const freq = wIdx === 0 ? 16 : 9;
+            const speed = wIdx === 0 ? 7 : 4.5;
+            const y = midY + Math.sin(nx * freq + t * speed + wIdx) * amp * env * (wIdx === 0 ? 1 : 0.6);
+            if (x === 0) mCtx.moveTo(sparkX + pad + x, y);
+            else mCtx.lineTo(sparkX + pad + x, y);
+          }
+          mCtx.strokeStyle = waveColors[wIdx];
+          mCtx.lineWidth = wIdx === 0 ? 1.2 : 0.8;
+          mCtx.stroke();
+        }
+
+        mCtx.font = '600 7.5px "JetBrains Mono", monospace';
+        mCtx.fillStyle = pal.inkDim;
+        mCtx.textAlign = 'left';
+        mCtx.fillText('LOCAL TELEMETRY', sparkX + pad, h - 5);
+      }
+
+      function setMatrixState(el, text, cls) {
+        el.textContent = text;
+        el.className = 'matrix-state ' + cls;
+      }
+
+      function updateHUD(t) {
+        timelineFill.style.width = `${(t / DURATION) * 100}%`;
+        timelineFill.style.background = (t >= 4.6 && t < 7.2)
+          ? 'var(--accent)'
+          : (t >= 7.2 ? 'var(--pass-accent)' : 'var(--ink)');
+
+        const scanP = easeOutCubic(clamp((t - 1.8) / 2.8));
+
+        if (t < 1.8) {
+          mScore.textContent = 'IDLE · --/100';
+          mScore.className = 'metric-val';
+          mLatency.textContent = '<50MS LOCAL';
+        } else if (t < 4.6) {
+          mScore.textContent = 'SCANNING...';
+          mScore.className = 'metric-val';
+          mLatency.textContent = `${lerp(4.0, 25.0, scanP).toFixed(0)}MS LOCAL`;
+        } else if (t < 7.2) {
+          mScore.textContent = '0/100 · DO NOT SHIP';
+          mScore.className = 'metric-val alert';
+          mLatency.textContent = '25MS LOCAL';
+        } else {
+          mScore.textContent = '100/100 · READY TO SHIP';
+          mScore.className = 'metric-val pass';
+          mLatency.textContent = '7MS LOCAL';
+        }
+        mPrivacy.className = 'metric-val pass';
+
+        if (t < 1.9) {
+          const inP = easeOutCubic(clamp(t / 0.3));
+          const outP = t > 1.55 ? 1 - clamp((t - 1.55) / 0.3) : 1;
+          hookOverlay.style.opacity = (inP * outP).toFixed(3);
+
+          const fullCmd = 'git push origin main';
+          const chars = Math.floor(clamp((t - 0.15) / 0.85) * fullCmd.length);
+          cmdText.textContent = fullCmd.slice(0, chars);
+          cmdCaret.style.opacity = (Math.floor(t * 6) % 2 === 0) ? '1' : '0';
+        } else {
+          hookOverlay.style.opacity = '0';
+        }
+
+        if (t >= 4.95 && t < 7.25) {
+          const inP = clamp((t - 4.95) / 0.15);
+          const outP = t > 7.05 ? clamp((7.25 - t) / 0.2) : 1;
+          breachBanner.style.opacity = (inP * outP).toFixed(3);
+        } else {
+          breachBanner.style.opacity = '0';
+        }
+
+        if (t >= 7.35) {
+          const inP = easeOutCubic(clamp((t - 7.35) / 0.35));
+          brandLockup.style.opacity = inP.toFixed(3);
+          brandLockup.style.transform = `translate(-50%, ${(1 - inP) * 8}px)`;
+        } else {
+          brandLockup.style.opacity = '0';
+        }
+
+        if (t < 1.8) {
+          setMatrixState(stSecrets, 'WAIT', '');
+          setMatrixState(stGuard, 'ARMED', 'is-scan');
+          setMatrixState(stRules, '20 RULES', '');
+          setMatrixState(stSpeed, '<50MS', '');
+        } else if (t < 4.6) {
+          setMatrixState(stSecrets, 'SCAN', 'is-scan');
+          setMatrixState(stGuard, 'WATCH', 'is-scan');
+          setMatrixState(stRules, '20/20', 'is-scan');
+          setMatrixState(stSpeed, '<50MS', 'is-pass');
+        } else if (t < 7.2) {
+          setMatrixState(stSecrets, 'LEAK', 'is-blocked');
+          setMatrixState(stGuard, 'BLOCKED', 'is-blocked');
+          setMatrixState(stRules, 'SS-SEC-003', 'is-blocked');
+          setMatrixState(stSpeed, '25MS', 'is-scan');
+        } else {
+          setMatrixState(stSecrets, 'REDACTED', 'is-pass');
+          setMatrixState(stGuard, 'PASS', 'is-pass');
+          setMatrixState(stRules, '20/20 OK', 'is-pass');
+          setMatrixState(stSpeed, '7MS', 'is-pass');
+        }
+
+        if (t >= 9.22) {
+          loopCurtain.style.opacity = clamp((t - 9.22) / 0.28).toFixed(3);
+        } else if (t <= 0.14) {
+          loopCurtain.style.opacity = (1 - clamp(t / 0.14)).toFixed(3);
+        } else {
+          loopCurtain.style.opacity = '0';
+        }
+
+        scrubber.value = t.toFixed(2);
+        timeDisplay.textContent = `${t.toFixed(2)}S`;
+      }
+
+      function render(t) {
+        const pal = getPalette();
+        renderCanopy(t, pal);
+        renderMicroGraphs(t, pal);
+        updateHUD(t);
+      }
+
+      function loop(ts) {
+        if (!state.lastTs) state.lastTs = ts;
+        const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+        state.lastTs = ts;
+
+        if (state.playing) {
+          state.t = (state.t + dt) % DURATION;
+        }
+        render(state.t);
+        requestAnimationFrame(loop);
+      }
+
+      function setPlaying(val) {
+        state.playing = val;
+        btnPlay.textContent = val ? 'PAUSE' : 'PLAY';
+        btnPlay.classList.toggle('active', val);
+      }
+
+      function setAspect(aspect) {
+        state.aspect = aspect;
+        stage.classList.toggle('ratio-9-16', aspect === '9:16');
+        stage.classList.toggle('ratio-16-9', aspect === '16:9');
+        btn916.classList.toggle('active', aspect === '9:16');
+        btn169.classList.toggle('active', aspect === '16:9');
+      }
+
+      function setTheme(theme) {
+        state.theme = theme;
+        document.body.setAttribute('data-theme', theme);
+        btnObsidian.classList.toggle('active', theme === 'obsidian');
+        btnPaper.classList.toggle('active', theme === 'paper');
+        render(state.t);
+      }
+
+      let toastTimer = null;
+      function setCleanMode(next) {
+        state.cleanMode = next;
+        document.body.classList.toggle('clean-mode', state.cleanMode);
+        if (state.cleanMode && !state.embedMode && !initialClean) {
+          cleanToast.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => cleanToast.classList.remove('show'), 2200);
+        } else {
+          cleanToast.classList.remove('show');
+        }
+      }
+
+      if (state.embedMode) {
+        document.body.classList.add('embed-mode');
+      }
+      setAspect(state.aspect);
+      setTheme(state.theme);
+      setCleanMode(state.cleanMode);
+
+      btnPlay.addEventListener('click', () => setPlaying(!state.playing));
+      btnRestart.addEventListener('click', () => { state.t = 0; setPlaying(true); });
+      scrubber.addEventListener('input', (e) => {
+        state.t = parseFloat(e.target.value);
+        render(state.t);
+      });
+      btn916.addEventListener('click', () => setAspect('9:16'));
+      btn169.addEventListener('click', () => setAspect('16:9'));
+      btnObsidian.addEventListener('click', () => setTheme('obsidian'));
+      btnPaper.addEventListener('click', () => setTheme('paper'));
+      btnClean.addEventListener('click', () => setCleanMode(!state.cleanMode));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          setPlaying(!state.playing);
+        } else if (e.key.toLowerCase() === 'r') {
+          state.t = 0;
+          setPlaying(true);
+        } else if (e.key.toLowerCase() === 'h' && !state.embedMode) {
+          setCleanMode(!state.cleanMode);
+        }
+      });
+
+      window.addEventListener('load', () => {
+        resizeCanvases();
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
