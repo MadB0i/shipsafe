@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
 
 - **VS Code:** Search **`ShipSafe`** in the **VS Code Marketplace** (`vscode >= 1.85.0`).
 - **Cursor / Windsurf:** Install **`ShipSafe`** via the **Open VSX Registry** (used by Cursor, Windsurf, and compatible VS Code forks).
-- **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-0.1.0.vsix`).
+- **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-security-0.1.0.vsix`).
 
 <details>
 <summary><b>Build from source &amp; run the 85-test suite locally (F5)</b></summary>

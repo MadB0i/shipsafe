@@ -1,5 +1,5 @@
 {
-  "name": "shipsafe",
+  "name": "shipsafe-security",
   "displayName": "ShipSafe — Local Security Scanner",
   "description": "100% local-first security scanner for AI-built apps with a 0–100 Launch Readiness Score and 1-click Copy AI Fix Prompt.",
   "version": "0.1.0",
