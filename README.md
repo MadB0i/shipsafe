@@ -16,9 +16,14 @@
 </p>
 
 <p>
-  <a href="https://madb0i.github.io/shipsafe/"><img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=for-the-badge" alt="Website & Live Preview" /></a>
-  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://img.shields.io/badge/Interactive_Telemetry_Demo-0284c7?style=for-the-badge" alt="Interactive Telemetry Demo" /></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=shipsafe.shipsafe-security"><img src="https://img.shields.io/badge/VS_Code_Marketplace-Install_v0.1.0-007ACC?style=for-the-badge" alt="Install from VS Code Marketplace" /></a>
+  <a href="https://open-vsx.org/extension/shipsafe/shipsafe-security"><img src="https://img.shields.io/badge/Open_VSX-Cursor_%2F_Windsurf-334155?style=for-the-badge" alt="Install from Open VSX (Cursor / Windsurf)" /></a>
   <a href="https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
+</p>
+
+<p>
+  <a href="https://madb0i.github.io/shipsafe/"><img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=flat-square" alt="Website & Live Preview" /></a>
+  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://img.shields.io/badge/Interactive_Telemetry_Demo-0284c7?style=flat-square" alt="Interactive Telemetry Demo" /></a>
 </p>
 
 <p>
@@ -86,8 +91,11 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
 
 ## Installation
 
-- **VS Code:** Search **`ShipSafe`** in the **VS Code Marketplace** (`vscode >= 1.85.0`).
-- **Cursor / Windsurf:** Install **`ShipSafe`** via the **Open VSX Registry** (used by Cursor, Windsurf, and compatible VS Code forks).
+- **VS Code:** Install [**ShipSafe** on the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=shipsafe.shipsafe-security) (`vscode >= 1.85.0`) or via CLI:
+  ```bash
+  code --install-extension shipsafe.shipsafe-security
+  ```
+- **Cursor / Windsurf:** Install [**ShipSafe** on the Open VSX Registry](https://open-vsx.org/extension/shipsafe/shipsafe-security) (used by Cursor, Windsurf, and compatible VS Code forks).
 - **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-security-0.1.0.vsix`).
 
 <details>
