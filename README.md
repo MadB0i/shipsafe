@@ -18,7 +18,7 @@
 <p>
   <a href="https://madb0i.github.io/shipsafe/"><img src="https://img.shields.io/badge/Website_%26_Live_Preview-18181b?style=for-the-badge" alt="Website & Live Preview" /></a>
   <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://img.shields.io/badge/Interactive_Telemetry_Demo-0284c7?style=for-the-badge" alt="Interactive Telemetry Demo" /></a>
-  <a href="https://madb0i.github.io/shipsafe/#pricing"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
+  <a href="https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
 </p>
 
 <p>
@@ -177,7 +177,7 @@ existing behavior and never hardcoding secrets.
 | **1-Click Git Pre-Commit Security Guard** *(blocks staged secrets & `.env`)* | — | ✅ |
 
 <div align="center">
-  <a href="https://madb0i.github.io/shipsafe/#pricing">
+  <a href="https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1">
     <img src="https://img.shields.io/badge/Unlock_ShipSafe_Pro_%E2%80%94_%2419_Lifetime_%E2%86%92-10b981?style=for-the-badge" alt="Unlock ShipSafe Pro — $19 Lifetime" />
   </a>
   <br />

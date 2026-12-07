@@ -52,24 +52,24 @@ function createMockSecretStorage(initial?: Record<string, string>): {
 
 describe('licensing config & maskLicenseKey', () => {
   it('exposes expected Dodo Payments URLs, product/checkout values, test/live switcher, and 7-day offline cache', () => {
-    assert.equal(DODO_PRODUCT_ID, 'pdt_0Nt9InqdpgmKe1cbe0d8R');
+    assert.equal(DODO_PRODUCT_ID, 'pdt_0NtZGcOvsjL2cTNdmnfjw');
     assert.equal(
       DODO_CHECKOUT_URL,
-      'https://test.checkout.dodopayments.com/buy/pdt_0Nt9InqdpgmKe1cbe0d8R?quantity=1'
+      'https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1'
     );
     assert.equal(CHECKOUT_URL, DODO_CHECKOUT_URL);
-    assert.equal(EXPECTED_PRODUCT_ID, 'pdt_0Nt9InqdpgmKe1cbe0d8R');
+    assert.equal(EXPECTED_PRODUCT_ID, 'pdt_0NtZGcOvsjL2cTNdmnfjw');
     assert.equal(PRO_PRICE_LABEL, '$19 One-Time');
-    assert.equal(DODO_LIVE_MODE, false);
+    assert.equal(DODO_LIVE_MODE, true);
     assert.equal(DODO_TEST_API_BASE_URL, 'https://test.dodopayments.com');
     assert.equal(DODO_LIVE_API_BASE_URL, 'https://live.dodopayments.com');
-    assert.equal(DODO_API_BASE_URL, 'https://test.dodopayments.com');
-    assert.equal(LICENSE_API_BASE_URL, 'https://test.dodopayments.com');
+    assert.equal(DODO_API_BASE_URL, 'https://live.dodopayments.com');
+    assert.equal(LICENSE_API_BASE_URL, 'https://live.dodopayments.com');
     assert.equal(resolveDodoApiBaseUrl(false), 'https://test.dodopayments.com');
     assert.equal(resolveDodoApiBaseUrl(true), 'https://live.dodopayments.com');
-    assert.equal(LICENSE_ACTIVATE_URL, 'https://test.dodopayments.com/licenses/activate');
-    assert.equal(LICENSE_VALIDATE_URL, 'https://test.dodopayments.com/licenses/validate');
-    assert.equal(LICENSE_DEACTIVATE_URL, 'https://test.dodopayments.com/licenses/deactivate');
+    assert.equal(LICENSE_ACTIVATE_URL, 'https://live.dodopayments.com/licenses/activate');
+    assert.equal(LICENSE_VALIDATE_URL, 'https://live.dodopayments.com/licenses/validate');
+    assert.equal(LICENSE_DEACTIVATE_URL, 'https://live.dodopayments.com/licenses/deactivate');
     assert.equal(LICENSE_SECRET_STORAGE_KEY, 'shipsafe.pro.license.v1');
     assert.equal(LICENSE_KEY_SECRET_STORAGE_KEY, 'shipsafe.pro.licenseKey.v1');
     assert.equal(OFFLINE_GRACE_PERIOD_MS, 7 * 24 * 60 * 60 * 1000);

@@ -4,16 +4,16 @@
  * without modifying licensing logic.
  */
 
-export const DODO_PRODUCT_ID = 'pdt_0Nt9InqdpgmKe1cbe0d8R';
+export const DODO_PRODUCT_ID = 'pdt_0NtZGcOvsjL2cTNdmnfjw';
 
 export const DODO_CHECKOUT_URL =
-  'https://test.checkout.dodopayments.com/buy/pdt_0Nt9InqdpgmKe1cbe0d8R?quantity=1';
+  'https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1';
 
 /**
  * Single flag to switch Dodo Payments API endpoints between Test Mode (`false`)
  * and Live Mode (`true`).
  */
-export const DODO_LIVE_MODE = false;
+export const DODO_LIVE_MODE = true;
 
 export const DODO_TEST_API_BASE_URL = 'https://test.dodopayments.com';
 
