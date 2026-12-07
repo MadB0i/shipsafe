@@ -118,14 +118,6 @@ Then press **`F5`** inside VS Code or Cursor.
 
 </details>
 
-<br />
-
-<div align="center">
-  <a href="https://madb0i.github.io/shipsafe/visualizer.html"><img src="https://madb0i.github.io/shipsafe/assets/telemetry-loop.gif" alt="ShipSafe Interactive Telemetry Visualizer — 0/100 SS-SEC-003 catch to 100/100 Ready to Ship" width="760" /></a>
-  <br />
-  <sub><b>Live Telemetry Visualizer:</b> Watch <code>SS-SEC-003</code> (<code>sk_live_***REDACTED***</code>) trigger <code>0/100 · DO NOT SHIP</code> and resolve to <code>100/100 · READY TO SHIP</code> in <code>&lt;50ms</code> with <code>0 BYTES SENT</code> — <a href="https://madb0i.github.io/shipsafe/visualizer.html">Open interactive 9:16 / 16:9 canvas</a>.</sub>
-</div>
-
 ---
 
 ## What `✦ Copy Fix` Generates
