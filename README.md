@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://marketplace.visualstudio.com/items?itemName=shipsafe.shipsafe-security"><img src="https://img.shields.io/badge/VS_Code_Marketplace-Install_v0.1.0-007ACC?style=for-the-badge" alt="Install from VS Code Marketplace" /></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=shipsafe.shipsafe-security"><img src="https://img.shields.io/badge/VS_Code_Marketplace-Install_v0.2.0-007ACC?style=for-the-badge" alt="Install from VS Code Marketplace" /></a>
   <a href="https://open-vsx.org/extension/shipsafe/shipsafe-security"><img src="https://img.shields.io/badge/Open_VSX-Cursor_%2F_Windsurf-334155?style=for-the-badge" alt="Install from Open VSX (Cursor / Windsurf)" /></a>
   <a href="https://checkout.dodopayments.com/buy/pdt_0NtZGcOvsjL2cTNdmnfjw?quantity=1"><img src="https://img.shields.io/badge/Get_Pro_%E2%80%94_%2419_Lifetime-10b981?style=for-the-badge" alt="Get Pro — $19 Lifetime" /></a>
 </p>
@@ -30,7 +30,7 @@
   <a href="#see-it-in-action">See Demo</a> ·
   <a href="#shipsafe-vs-cloud-scanners">Why ShipSafe</a> ·
   <a href="#free-vs-pro">Free vs Pro</a> ·
-  <a href="#built-in-security-rules">20 Rules</a> ·
+  <a href="#built-in-security-rules">21 Rules</a> ·
   <a href="#faq">FAQ</a>
 </p>
 
@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
 <div align="center">
   <img src="media/hud-locked.png" alt="ShipSafe HUD — Free tier with locked PRO indicators" width="320" />
   <br />
-  <sub>12 core secret &amp; security rules work unlocked forever in Free mode; Pro-only rules &amp; workflows display clear <code>PRO</code> badges.</sub>
+  <sub>13 core secret &amp; security rules work unlocked forever in Free mode; Pro-only rules &amp; workflows display clear <code>PRO</code> badges.</sub>
 </div>
 </details>
 
@@ -96,15 +96,15 @@ https://github.com/user-attachments/assets/08360e3d-cd2b-4ebd-9187-08b0b37fb919
   code --install-extension shipsafe.shipsafe-security
   ```
 - **Cursor / Windsurf:** Install [**ShipSafe** on the Open VSX Registry](https://open-vsx.org/extension/shipsafe/shipsafe-security) (used by Cursor, Windsurf, and compatible VS Code forks).
-- **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-security-0.1.0.vsix`).
+- **From `.vsix` package:** Open the Extensions panel → **`⋯`** menu → **Install from VSIX...** (or run `code --install-extension shipsafe-security-0.2.0.vsix`).
 
 <details>
-<summary><b>Build from source &amp; run the 85-test suite locally (F5)</b></summary>
+<summary><b>Build from source &amp; run the 89-test suite locally (F5)</b></summary>
 <br />
 
 ```bash
 npm install
-npm test        # 85 automated tests across 30 suites (scanner, redaction, XSS, licensing)
+npm test        # 89 automated tests across 30 suites (scanner, redaction, XSS, licensing)
 npm run compile # Typechecks and bundles dist/extension.js with zero runtime deps
 ```
 
@@ -168,10 +168,10 @@ existing behavior and never hardcoding secrets.
 | Capability | Free (`$0` Forever · MIT) | Pro (`$19` One-Time · 3 Devices) |
 | --- | :---: | :---: |
 | **Launch Readiness Score (`0–100`) & Tactical HUD** | ✅ | ✅ |
-| **12 Core Rules** *(OpenAI, Anthropic, Stripe, AWS, Supabase `service_role`, Gemini/Firebase, DB URIs, `.env` gitignore, `NEXT_PUBLIC_`/`VITE_` leaks, open Firebase rules, XSS, `eval`)* | ✅ | ✅ |
+| **13 Core Rules** *(OpenAI, Anthropic, Stripe, AWS, Supabase `service_role`, Gemini/Firebase, Hugging Face `hf_`, DB URIs, `.env` gitignore, `NEXT_PUBLIC_`/`VITE_` leaks, open Firebase rules, XSS, `eval`)* | ✅ | ✅ |
 | **Inline Editor Diagnostics & `Scan on Save`** | ✅ | ✅ |
 | **Unlimited 1-Click Redacted `✦ Copy Fix` Prompts** *(on Free rules)* | ✅ | ✅ |
-| **All 20 Security Rules** *(+ Supabase RLS, CORS wildcard, OS Command Injection, Weak JWT, Disabled TLS, GitHub PAT, Private Keys, Slack/Discord tokens)* | — | ✅ |
+| **All 21 Security Rules** *(+ Supabase RLS, CORS wildcard, OS Command Injection, Weak JWT, Disabled TLS, GitHub PAT, Private Keys, Slack/Discord tokens)* | — | ✅ |
 | **`✦ Copy All AI Fixes` Master Prompt** *(prioritized across findings)* | — | ✅ |
 | **Client-Ready `Export SHIPSAFE-REPORT.md`** *(ideal for freelancers & agencies)* | — | ✅ |
 | **1-Click Git Pre-Commit Security Guard** *(blocks staged secrets & `.env`)* | — | ✅ |
@@ -191,10 +191,10 @@ existing behavior and never hardcoding secrets.
 Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per `high`, and `4` per `medium` finding (clamped at `0`).
 
 <details>
-<summary><b>Inspect all 20 built-in security rules (12 Free · 8 Pro)</b></summary>
+<summary><b>Inspect all 21 built-in security rules (13 Free · 8 Pro)</b></summary>
 <br />
 
-#### Secrets & Credentials (`SS-SEC-001` – `SS-SEC-010`)
+#### Secrets & Credentials (`SS-SEC-001` – `SS-SEC-011`)
 
 | Rule ID | Title | Severity | Tier |
 | --- | --- | --- | --- |
@@ -208,8 +208,9 @@ Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per
 | `SS-SEC-008` | Database Connection URI with Embedded Password | `critical` | Free |
 | `SS-SEC-009` | Exposed Private Key Block | `critical` | Pro |
 | `SS-SEC-010` | Hardcoded Slack or Discord Webhook / Bot Token | `high` | Pro |
+| `SS-SEC-011` | Hardcoded Hugging Face Access Token | `critical` | Free |
 
-> **Note on `SS-SEC-006`:** Standard Firebase Web SDK `apiKey` config values are intentionally public (protected by Firebase Security Rules), whereas Gemini and unrestricted Google Cloud API keys carry direct billing risk. Because both share the identical `AIza` format, ShipSafe's static regex cannot tell them apart, so public Firebase web config keys may trigger false positives.
+> **Note on `SS-SEC-006`:** Standard Firebase Web SDK `apiKey` config values are intentionally public when restricted in Google Cloud/Firebase Console, whereas Gemini and unrestricted Google Cloud API keys carry direct billing risk. `SS-SEC-006` inspects surrounding code context to tailor guidance across Firebase client config, Gemini/server credentials, and ambiguous keys.
 
 #### AI-App Misconfigurations (`SS-CFG-001` – `SS-CFG-010`)
 
@@ -251,7 +252,8 @@ Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per
 ### Scope & Limitations
 
 - **Static pre-ship guardrail:** ShipSafe performs fast local pattern and syntax-aware checks across source files and configs — it is not a replacement for full penetration testing, dependency SCA, or runtime security audits.
-- **What `100/100` means:** A `100/100` Launch Readiness Score confirms zero findings across ShipSafe's 20 built-in rules, not an exhaustive guarantee against runtime or business-logic flaws.
+- **What `100/100` means:** A `100/100` Launch Readiness Score confirms zero findings across ShipSafe's scanned files (when `0` eligible files are scanned, ShipSafe reports `NOT ASSESSED` instead of `100/100 · READY TO SHIP`), not an exhaustive guarantee against runtime or business-logic flaws.
+- **Clipboard vs. AI client boundary:** `Copy Fix` sanitizes the prompt placed on your clipboard, while independent AI-client file/tool access remains governed by your editor settings.
 
 ---
 
@@ -275,7 +277,7 @@ Launch Readiness Score starts at `100` and deducts `20` per `critical`, `10` per
 4. **Is Pro a monthly subscription?**
    No. Pro is a single **$19 one-time payment** valid for lifetime use on up to 3 devices — no recurring fees.
 5. **Why are 8 rules Pro when the repo is open source?**
-   ShipSafe uses a transparent Open-Core model: the 12 core secret and vulnerability rules stay Free and MIT-licensed forever so every solo developer stays protected, while Pro funds ongoing rule maintenance and unlocks team/pre-commit workflows.
+   ShipSafe uses a transparent Open-Core model: the 13 core secret and vulnerability rules stay Free and MIT-licensed forever so every solo developer stays protected, while Pro funds ongoing rule maintenance and unlocks team/pre-commit workflows.
 
 ---
 

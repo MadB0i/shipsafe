@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LicenseEntitlement, PlanTier } from '../licensing/licenseService';
 import { redactSecrets } from '../prompts/fixPromptBuilder';
-import type { Finding, ScanResult, ScoreBreakdown } from '../types';
+import type { Finding, ScanResult, ScoreBreakdown, SkipReasonCounts } from '../types';
 import type {
   SidebarDashboardState,
   SidebarFindingItem,
@@ -45,6 +45,8 @@ export interface SidebarScanUpdateOptions {
   readonly findings?: readonly Finding[];
   readonly score?: ScoreBreakdown;
   readonly filesScanned?: number;
+  readonly filesSkipped?: number;
+  readonly skipReasons?: SkipReasonCounts;
   readonly durationMs?: number;
   readonly scannedAt?: string;
 }
@@ -340,6 +342,10 @@ export class ShipSafeSidebarProvider
         this.latestState.workspaceName ??
         fallbackWorkspaceName,
       filesScanned: options.filesScanned ?? result.filesScanned,
+      filesSkipped: options.filesSkipped ?? result.filesSkipped,
+      ...(options.skipReasons ?? result.skipReasons
+        ? { skipReasons: options.skipReasons ?? result.skipReasons }
+        : {}),
       durationMs: options.durationMs ?? result.durationMs,
       scannedAt: options.scannedAt ?? result.scannedAt,
       score: { ...score },

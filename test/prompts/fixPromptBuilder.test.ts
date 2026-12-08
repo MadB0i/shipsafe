@@ -300,15 +300,15 @@ describe('buildMasterFixPrompt', () => {
     assert.ok(prompt.includes('postgresql://app:***REDACTED***@db.prod.local:5432/main'));
   });
 
-  it('generates a prioritized, secret-free master prompt across all 20 rules on the vulnerable workspace and clean prompt on test/fixtures/safe', async () => {
+  it('generates a prioritized, secret-free master prompt across all 21 rules on the vulnerable workspace and clean prompt on test/fixtures/safe', async () => {
     const tmpBase = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-master-prompt-'));
     try {
       const secrets = createSyntheticSecrets();
       await writeVulnerableWorkspace(REPO_ROOT, tmpBase, secrets);
 
       const vulnResult = await scanWorkspace(tmpBase);
-      assert.equal(vulnResult.ruleCount, 20);
-      assert.ok(vulnResult.findings.length >= 20);
+      assert.equal(vulnResult.ruleCount, 21);
+      assert.ok(vulnResult.findings.length >= 21);
 
       const masterPrompt = buildMasterFixPrompt(vulnResult);
 
@@ -343,8 +343,12 @@ describe('buildMasterFixPrompt', () => {
         assert.ok(masterPrompt.includes(finding.relativePath));
         assert.ok(masterPrompt.includes(`(line ${finding.line})`));
         assert.ok(masterPrompt.includes(finding.snippet.trim()));
-        assert.ok(masterPrompt.includes(rule.explanation.trim().replace(/\r?\n/g, ' ')));
-        assert.ok(masterPrompt.includes(rule.fixPromptTemplate.trim().replace(/\r?\n/g, ' ')));
+        assert.ok(masterPrompt.includes(finding.explanation.trim().replace(/\r?\n/g, ' ')));
+        assert.ok(
+          masterPrompt.includes(
+            (finding.remediation ?? rule.fixPromptTemplate).trim().replace(/\r?\n/g, ' ')
+          )
+        );
         assert.ok(expectedRank >= 0);
       }
 

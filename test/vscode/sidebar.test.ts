@@ -1572,4 +1572,77 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
     await state.commands.get('shipsafe.copyAllFixPrompts')!();
     assert.equal(state.clipboardText, '');
   });
+
+  it('renders NOT ASSESSED for 0 eligible files scanned and shows incomplete-coverage indicator when large files are skipped', () => {
+    assert.equal(getScoreVerdict(100, 0).label, 'NOT ASSESSED');
+    assert.equal(getScoreVerdict(100, 0).tone, 'neutral');
+
+    const nonce = generateNonce();
+    const html = buildSidebarWebviewHtml({ cspSource: 'vscode-webview://coverage-test' }, nonce);
+    const harness = createWebviewDomHarness(html);
+
+    // 1. 0 scanned + 1 >500 KB skipped -> NOT ASSESSED
+    harness.sendFromExtension({
+      type: 'state',
+      payload: {
+        status: 'ready',
+        plan: 'free',
+        filesScanned: 0,
+        filesSkipped: 1,
+        skipReasons: { 'too-large': 1 },
+        durationMs: 4,
+        scannedAt: '2026-12-08T00:00:00Z',
+        score: {
+          score: 100,
+          criticalCount: 0,
+          highCount: 0,
+          mediumCount: 0,
+          totalFindings: 0,
+          penaltyPoints: 0,
+        },
+        findings: [],
+      },
+    });
+
+    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'NOT ASSESSED');
+    assert.equal(harness.documentObj.getElementById('gauge-score')?.textContent, '--');
+    assert.match(
+      harness.documentObj.getElementById('hero-meta')?.textContent ?? '',
+      /1 file skipped \(>500 KB\)/
+    );
+    assert.match(
+      harness.documentObj.getElementById('empty-safe-title')?.textContent ?? '',
+      /Not assessed/i
+    );
+
+    // 2. 1 scanned + 1 >500 KB skipped -> 100/100 READY TO SHIP + incomplete coverage note
+    harness.sendFromExtension({
+      type: 'state',
+      payload: {
+        status: 'ready',
+        plan: 'free',
+        filesScanned: 1,
+        filesSkipped: 1,
+        skipReasons: { 'too-large': 1 },
+        durationMs: 6,
+        scannedAt: '2026-12-08T00:00:02Z',
+        score: {
+          score: 100,
+          criticalCount: 0,
+          highCount: 0,
+          mediumCount: 0,
+          totalFindings: 0,
+          penaltyPoints: 0,
+        },
+        findings: [],
+      },
+    });
+
+    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'READY TO SHIP');
+    assert.equal(harness.documentObj.getElementById('gauge-score')?.textContent, '100');
+    assert.equal(
+      harness.documentObj.getElementById('hero-meta')?.textContent,
+      '1 file · 1 file skipped (>500 KB) · 6ms · 0 bytes sent'
+    );
+  });
 });

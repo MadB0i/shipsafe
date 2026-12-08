@@ -183,10 +183,20 @@ function evaluateRulesOnFile(
       const rawSnippetSource = match.snippet ?? rawLineText;
       const safeSnippet = buildSafeSnippet(rawSnippetSource, match.secretMatches, column);
 
+      const effectiveExplanation =
+        match.explanation && match.explanation.trim().length > 0
+          ? redactSecrets(match.explanation.trim(), match.secretMatches)
+          : rule.explanation;
+
+      const effectiveFixTemplate =
+        match.fixPromptTemplate && match.fixPromptTemplate.trim().length > 0
+          ? redactSecrets(match.fixPromptTemplate.trim(), match.secretMatches)
+          : undefined;
+
       const message =
         match.message && match.message.trim().length > 0
           ? redactSecrets(match.message.trim(), match.secretMatches)
-          : rule.explanation;
+          : effectiveExplanation;
 
       const fixPrompt = buildFixPrompt({
         rule,
@@ -195,6 +205,8 @@ function evaluateRulesOnFile(
         snippet: safeSnippet,
         explicitSecrets: match.secretMatches,
         extraContext: match.extraContext,
+        explanationOverride: effectiveExplanation,
+        fixPromptTemplateOverride: effectiveFixTemplate,
       });
 
       findings.push({
@@ -212,7 +224,8 @@ function evaluateRulesOnFile(
         endColumn,
         snippet: safeSnippet,
         message,
-        explanation: rule.explanation,
+        explanation: effectiveExplanation,
+        ...(effectiveFixTemplate ? { remediation: effectiveFixTemplate } : {}),
         fixPrompt,
       });
     }
@@ -253,7 +266,10 @@ export async function scanWorkspace(
 ): Promise<ScanResult> {
   const startedAt = Date.now();
   const { rules, walkOptions } = resolveScanArgs(rulesOrOptions);
-  const { files, workspace, filesSkipped } = await walkWorkspace(workspaceRoot, walkOptions);
+  const { files, workspace, filesSkipped, skipReasons } = await walkWorkspace(
+    workspaceRoot,
+    walkOptions
+  );
 
   const rawFindings: Finding[] = [];
   for (const file of files) {
@@ -270,6 +286,7 @@ export async function scanWorkspace(
     durationMs: Date.now() - startedAt,
     filesScanned: files.length,
     filesSkipped,
+    skipReasons,
     ruleCount: rules.length,
     findings,
     score,
@@ -286,7 +303,11 @@ export async function scanFile(
 ): Promise<ScanResult> {
   const startedAt = Date.now();
   const { rules, walkOptions } = resolveScanArgs(rulesOrOptions);
-  const { file, workspace } = await readSingleFile(filePath, workspaceRoot, walkOptions);
+  const { file, workspace, skippedReason } = await readSingleFile(
+    filePath,
+    workspaceRoot,
+    walkOptions
+  );
 
   if (!file) {
     const resolvedFile = path.resolve(filePath);
@@ -304,6 +325,7 @@ export async function scanFile(
       durationMs: Date.now() - startedAt,
       filesScanned: 0,
       filesSkipped: 1,
+      ...(skippedReason ? { skipReasons: { [skippedReason]: 1 } } : {}),
       ruleCount: rules.length,
       findings: [],
       score: calculateScore([]),
@@ -322,6 +344,7 @@ export async function scanFile(
     durationMs: Date.now() - startedAt,
     filesScanned: 1,
     filesSkipped: 0,
+    skipReasons: {},
     ruleCount: rules.length,
     findings,
     score,

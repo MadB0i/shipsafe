@@ -4,6 +4,26 @@ export type Severity = 'critical' | 'high' | 'medium';
 /** Rule availability tier (all rules run in Sprint 1 regardless of tier). */
 export type RuleTier = 'free' | 'pro';
 
+/** Reason a filesystem entry was skipped during workspace or single-file scanning. */
+export type SkippedFileReason =
+  | 'not-found'
+  | 'not-a-file'
+  | 'ignored-dir'
+  | 'lockfile'
+  | 'gitignored'
+  | 'too-large'
+  | 'binary';
+
+/** Count of skipped entries keyed by skip reason. */
+export type SkipReasonCounts = Readonly<Partial<Record<SkippedFileReason, number>>>;
+
+/** Scan coverage counts passed to status bar and verdict helpers. */
+export interface ScanCoverageSummary {
+  readonly filesScanned: number;
+  readonly filesSkipped?: number;
+  readonly skipReasons?: SkipReasonCounts;
+}
+
 /** High-level classification for security findings. */
 export type RuleCategory = 'secrets' | 'misconfig';
 
@@ -75,6 +95,10 @@ export interface RuleMatch {
   readonly snippet?: string;
   /** Optional match-specific message overriding `rule.explanation`. */
   readonly message?: string;
+  /** Optional match-specific root cause explanation overriding `rule.explanation`. */
+  readonly explanation?: string;
+  /** Optional match-specific remediation guidance overriding `rule.fixPromptTemplate`. */
+  readonly fixPromptTemplate?: string;
   /**
    * Exact matched secret substrings to redact in addition to regex-based fallback redaction.
    * Raw secrets are never preserved in `Finding.snippet` or `Finding.fixPrompt`.
@@ -121,8 +145,10 @@ export interface Finding {
   readonly snippet: string;
   /** Human-readable diagnostic message. */
   readonly message: string;
-  /** Rule-level explanation of why the pattern is dangerous. */
+  /** Rule-level or match-specific explanation of why the pattern is dangerous. */
   readonly explanation: string;
+  /** Optional match-specific remediation guidance (preserved for reports/master prompts). */
+  readonly remediation?: string;
   /** Ready-to-paste AI fix prompt with all secrets redacted. */
   readonly fixPrompt: string;
 }
@@ -156,6 +182,7 @@ export interface ScanResult {
   readonly durationMs: number;
   readonly filesScanned: number;
   readonly filesSkipped: number;
+  readonly skipReasons?: SkipReasonCounts;
   readonly ruleCount: number;
   readonly findings: Finding[];
   readonly score: ScoreBreakdown;

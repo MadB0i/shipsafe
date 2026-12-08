@@ -7,8 +7,12 @@ import {
   resolveFindingRootCause,
   sortFindingsByPriority,
 } from '../prompts/fixPromptBuilder';
+import {
+  formatIncompleteCoverageText,
+  formatUnassessedCoverageText,
+  getScoreVerdict,
+} from '../scanner/coverage';
 import type { ScanResult } from '../types';
-import { getScoreVerdict } from '../vscode/webviewHtml';
 
 const REPORT_FOOTER = 'Generated locally by ShipSafe — Zero code left your machine.';
 
@@ -73,8 +77,6 @@ export function buildMarkdownReport(scanResult: ScanResult): string {
     ? path.basename(scanResult.workspaceRoot) || scanResult.workspaceRoot
     : 'Workspace';
   const { score, findings } = scanResult;
-  const verdict = getScoreVerdict(score.score);
-
   const safeWorkspaceCell = formatInlineCode(escapeTableCell(workspaceLabel));
   const safeTimestampCell = formatInlineCode(
     escapeTableCell(scanResult.scannedAt || 'N/A')
@@ -85,24 +87,43 @@ export function buildMarkdownReport(scanResult: ScanResult): string {
   const safeFilesScanned = Number.isFinite(scanResult.filesScanned)
     ? Math.max(0, Math.floor(scanResult.filesScanned))
     : 0;
+  const safeFilesSkipped = Number.isFinite(scanResult.filesSkipped)
+    ? Math.max(0, Math.floor(scanResult.filesSkipped))
+    : 0;
+  const verdict = getScoreVerdict(score.score, safeFilesScanned);
+  const isUnassessed = safeFilesScanned <= 0 && findings.length === 0;
+  const incompleteCoverage = formatIncompleteCoverageText(scanResult.skipReasons);
+  const unassessedCoverage = formatUnassessedCoverageText(
+    safeFilesSkipped,
+    scanResult.skipReasons
+  );
+
+  const headerLine = isUnassessed
+    ? `**Workspace**: ${safeWorkspaceCell} | **Launch Readiness**: **${verdict.label}** | **Coverage**: ${escapeMarkdownProse(unassessedCoverage)}`
+    : `**Workspace**: ${safeWorkspaceCell} | **Launch Readiness Score**: **${score.score}/100** | **Verdict**: **${verdict.label}**${incompleteCoverage ? ` | **Coverage**: Incomplete (${escapeMarkdownProse(incompleteCoverage)})` : ''}`;
 
   const lines: string[] = [
     '# ShipSafe Security Report',
     '',
-    `**Workspace**: ${safeWorkspaceCell} | **Launch Readiness Score**: **${score.score}/100** | **Verdict**: **${verdict.label}**`,
+    headerLine,
     '',
     '## Summary',
     '',
     '| Metric | Value |',
     '| --- | --- |',
     `| Workspace | ${safeWorkspaceCell} |`,
-    `| Launch Readiness Score | **${score.score}/100** |`,
+    `| Launch Readiness Score | ${isUnassessed ? 'Not Assessed' : `**${score.score}/100**`} |`,
     `| Verdict | **${verdict.label}** |`,
     `| Total Findings | ${score.totalFindings} |`,
     `| Critical Findings | ${score.criticalCount} |`,
     `| High Findings | ${score.highCount} |`,
     `| Medium Findings | ${score.mediumCount} |`,
     `| Files Scanned | ${safeFilesScanned} |`,
+    ...(isUnassessed
+      ? [`| Coverage | ${escapeTableCell(unassessedCoverage)} |`]
+      : incompleteCoverage
+        ? [`| Coverage | Incomplete (${escapeTableCell(incompleteCoverage)}) |`]
+        : []),
     `| Scan Duration | ${safeDurationMs} ms |`,
     `| Scanned At | ${safeTimestampCell} |`,
     '',
@@ -111,7 +132,19 @@ export function buildMarkdownReport(scanResult: ScanResult): string {
   ];
 
   if (findings.length === 0) {
-    lines.push('All clear — 0 security issues detected.', '');
+    if (isUnassessed) {
+      lines.push(
+        `Workspace was **${verdict.label}** (${escapeMarkdownProse(unassessedCoverage)}).`,
+        ''
+      );
+    } else if (incompleteCoverage) {
+      lines.push(
+        `All clear across scanned files — 0 security issues detected (incomplete coverage: ${escapeMarkdownProse(incompleteCoverage)}).`,
+        ''
+      );
+    } else {
+      lines.push('All clear — 0 security issues detected.', '');
+    }
   } else {
     const orderedFindings = sortFindingsByPriority(findings);
 

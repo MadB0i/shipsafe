@@ -37,6 +37,9 @@ const SUPABASE_CODE_LITERAL_RE =
 const GOOGLE_API_KEY_RE =
   /(?<![A-Za-z0-9_-])(AIza([0-9A-Za-z_-]{35}))(?![A-Za-z0-9_-])/g;
 
+const HUGGINGFACE_TOKEN_RE =
+  /(?<![A-Za-z0-9_-])(hf_([A-Za-z0-9]{18,}))(?![A-Za-z0-9_-])/g;
+
 const GITHUB_PAT_RE =
   /(?<![A-Za-z0-9_-])(?:(gh[pousr]_([A-Za-z0-9]{20,}))|(github_pat_([A-Za-z0-9_]{20,})))(?![A-Za-z0-9_-])/g;
 
@@ -420,6 +423,75 @@ export const supabaseServiceRoleRule: Rule = {
   },
 };
 
+type GoogleKeyContextKind = 'firebase-client' | 'gemini-server' | 'ambiguous';
+
+const GEMINI_LINE_OR_SDK_RE =
+  /\b(?:GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_AI_KEY|GOOGLE_GENAI_API_KEY|PALM_API_KEY|GOOGLE_CLOUD_API_KEY|GoogleGenerativeAI|generativelanguage\.googleapis\.com)\b|genai\.(?:configure|Client)|@google\/genai|@google\/generative-ai|google\.generativeai/i;
+
+const FIREBASE_LINE_KEY_RE = /(?:^|[,{\s])['"]?apiKey['"]?\s*:/i;
+
+const FIREBASE_BLOCK_RE =
+  /\b(?:firebaseConfig|firebaseOptions|initializeApp|firebaseapp\.com|authDomain|messagingSenderId|storageBucket|measurementId|getFirestore|getAuth)\b|['"]firebase\/|['"]@firebase\//i;
+
+function classifyGoogleApiKeyContext(
+  ctx: RuleContext,
+  lineNumber: number
+): GoogleKeyContextKind {
+  const lines = ctx.file.lines;
+  const lineIdx = Math.max(0, Math.min(lines.length - 1, lineNumber - 1));
+  const currentLine = lines[lineIdx] ?? '';
+
+  if (GEMINI_LINE_OR_SDK_RE.test(currentLine)) {
+    return 'gemini-server';
+  }
+
+  const startIdx = Math.max(0, lineIdx - 10);
+  const endIdx = Math.min(lines.length, lineIdx + 11);
+  const windowText = lines.slice(startIdx, endIdx).join('\n');
+
+  if (FIREBASE_LINE_KEY_RE.test(currentLine) && FIREBASE_BLOCK_RE.test(windowText)) {
+    return 'firebase-client';
+  }
+
+  if (FIREBASE_BLOCK_RE.test(windowText) && !GEMINI_LINE_OR_SDK_RE.test(windowText)) {
+    return 'firebase-client';
+  }
+
+  if (
+    GEMINI_LINE_OR_SDK_RE.test(windowText) ||
+    GEMINI_LINE_OR_SDK_RE.test(ctx.file.content)
+  ) {
+    return 'gemini-server';
+  }
+
+  if (
+    (ctx.file.extension === '.py' || ctx.file.extension === '.ipynb') &&
+    !FIREBASE_BLOCK_RE.test(ctx.file.content)
+  ) {
+    return 'gemini-server';
+  }
+
+  return 'ambiguous';
+}
+
+const FIREBASE_CLIENT_EXPLANATION =
+  'Detected an `AIza` key inside a Firebase client configuration. Standard Firebase Web SDK `apiKey` values are intentionally public identifiers rather than backend secrets, but an unrestricted key can still allow unintended Google Cloud or Gemini billing abuse if API restrictions and Security Rules are missing.';
+
+const FIREBASE_CLIENT_REMEDIATION =
+  'If this is an intentional Firebase Web SDK client key, keep it usable in client config and verify in Google Cloud & Firebase Console that: (1) HTTP referrer/app restrictions and API restrictions limit the key strictly to required Firebase APIs (never unrestricted Gemini/Cloud APIs), (2) Firestore/Database/Storage Security Rules enforce authentication and ownership, and (3) Firebase App Check is enabled. Move it to a server env var only if it is unrestricted or grants backend/AI access.';
+
+const GEMINI_SERVER_EXPLANATION =
+  'Detected a hardcoded Google / Gemini API key (`AIza...`) in a server, SDK, or notebook credential context. Committed Gemini or Google Cloud API keys can directly incur AI/cloud billing or expose non-public endpoints.';
+
+const GEMINI_SERVER_REMEDIATION =
+  'Remove the hardcoded credential from source code or notebooks and load it from a server-side environment variable (`process.env.GEMINI_API_KEY`, `os.environ["GEMINI_API_KEY"]`, or `process.env.GOOGLE_API_KEY`). Use separate API keys per service (never reuse a Firebase client key for Gemini), enforce strict API restrictions in Google Cloud Console, and rotate the exposed key immediately.';
+
+const AMBIGUOUS_GOOGLE_EXPLANATION =
+  'Detected a hardcoded Google API key (`AIza...`). Static scanning of this file alone cannot confirm whether it is an API-restricted public Firebase client key or a sensitive billing credential (review needed).';
+
+const AMBIGUOUS_GOOGLE_REMEDIATION =
+  'Review what Google Cloud APIs this key can access: if it is a Gemini or server/Cloud credential, move it to a server-side environment variable (`process.env.GEMINI_API_KEY` or `process.env.GOOGLE_API_KEY`) and rotate it immediately; if it is an intentionally public client key (e.g., Firebase or Maps), verify strict API and HTTP referrer restrictions in Google Cloud Console.';
+
 /** SS-SEC-006: Hardcoded Google / Gemini / Firebase API Key */
 export const googleApiKeyRule: Rule = {
   id: 'SS-SEC-006',
@@ -427,10 +499,8 @@ export const googleApiKeyRule: Rule = {
   severity: 'high',
   category: 'secrets',
   tier: 'free',
-  explanation:
-    'Hardcoded Google API keys (`AIza...`) can incur unauthorized Gemini/Maps/Cloud billing or expose Firebase services if API restrictions are not tightly enforced.',
-  fixPromptTemplate:
-    'Move the Google/Gemini/Firebase API key into environment configuration (`process.env.GEMINI_API_KEY` or `process.env.GOOGLE_API_KEY`), keep AI calls on the server, and apply API & referrer restrictions in Google Cloud Console.',
+  explanation: AMBIGUOUS_GOOGLE_EXPLANATION,
+  fixPromptTemplate: AMBIGUOUS_GOOGLE_REMEDIATION,
   evaluate(ctx: RuleContext): RuleMatch[] {
     if (shouldSkipSecretRule(ctx.file)) {
       return [];
@@ -444,8 +514,27 @@ export const googleApiKeyRule: Rule = {
         continue;
       }
       const loc = offsetRangeToLocation(ctx.file, m.index, m.index + token.length);
+      const contextKind = classifyGoogleApiKeyContext(ctx, loc.line);
+
+      const explanation =
+        contextKind === 'firebase-client'
+          ? FIREBASE_CLIENT_EXPLANATION
+          : contextKind === 'gemini-server'
+            ? GEMINI_SERVER_EXPLANATION
+            : AMBIGUOUS_GOOGLE_EXPLANATION;
+
+      const fixPromptTemplate =
+        contextKind === 'firebase-client'
+          ? FIREBASE_CLIENT_REMEDIATION
+          : contextKind === 'gemini-server'
+            ? GEMINI_SERVER_REMEDIATION
+            : AMBIGUOUS_GOOGLE_REMEDIATION;
+
       matches.push({
         ...loc,
+        message: explanation,
+        explanation,
+        fixPromptTemplate,
         secretMatches: [token],
       });
     }
@@ -695,7 +784,40 @@ export const slackDiscordTokenRule: Rule = {
   },
 };
 
-/** All ShipSafe secret & credential detection rules (`SS-SEC-001`..`SS-SEC-010`). */
+/** SS-SEC-011: Hardcoded Hugging Face Access Token */
+export const huggingFaceTokenRule: Rule = {
+  id: 'SS-SEC-011',
+  title: 'Hardcoded Hugging Face Access Token',
+  severity: 'critical',
+  category: 'secrets',
+  tier: 'free',
+  explanation:
+    'Hardcoded Hugging Face access tokens (`hf_...`) can grant unauthorized access to private models, datasets, Spaces, and inference billing endpoints depending on token scope (static analysis cannot verify token scope or validity).',
+  fixPromptTemplate:
+    'Remove the hardcoded Hugging Face token, load it from an environment variable (`os.environ["HF_TOKEN"]` or `process.env.HF_TOKEN`) or Hugging Face Space Secrets, keep active `.env` files gitignored, and revoke/rotate the exposed token in your Hugging Face Access Tokens settings.',
+  evaluate(ctx: RuleContext): RuleMatch[] {
+    if (shouldSkipSecretRule(ctx.file)) {
+      return [];
+    }
+
+    const matches: RuleMatch[] = [];
+    for (const m of matchAllSafe(ctx.file.content, HUGGINGFACE_TOKEN_RE)) {
+      const token = m[1];
+      const body = m[2];
+      if (isPlaceholderSecret(body) || isPlaceholderSecret(token)) {
+        continue;
+      }
+      const loc = offsetRangeToLocation(ctx.file, m.index, m.index + token.length);
+      matches.push({
+        ...loc,
+        secretMatches: [token],
+      });
+    }
+    return matches;
+  },
+};
+
+/** All ShipSafe secret & credential detection rules (`SS-SEC-001`..`SS-SEC-011`). */
 export const SECRET_RULES: readonly Rule[] = [
   openaiApiKeyRule,
   anthropicApiKeyRule,
@@ -707,4 +829,5 @@ export const SECRET_RULES: readonly Rule[] = [
   databaseUriRule,
   privateKeyBlockRule,
   slackDiscordTokenRule,
+  huggingFaceTokenRule,
 ];

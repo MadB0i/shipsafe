@@ -34,6 +34,8 @@ export interface SyntheticSecrets {
   readonly discordWebhookSecret: string;
   readonly viteAdminSecret: string;
   readonly jwtFallbackSecret: string;
+  readonly huggingFaceToken: string;
+  readonly huggingFaceTokenBody: string;
   readonly rawSecretFragments: readonly string[];
 }
 
@@ -112,6 +114,8 @@ export function createSyntheticSecrets(): SyntheticSecrets {
 
   const viteAdminSecret = ['vltAdm98', '76543210', 'SynthVal'].join('');
   const jwtFallbackSecret = ['vuln', 'fallback', 'jwt', '99'].join('-');
+  const huggingFaceTokenBody = ['Kz7mN2pQ', '9rS4tU6v', 'W1xY3zA8', 'bC5dE0fG2h'].join('');
+  const huggingFaceToken = ['hf', huggingFaceTokenBody].join('_');
 
   const rawSecretFragments = [
     openaiProj,
@@ -143,6 +147,8 @@ export function createSyntheticSecrets(): SyntheticSecrets {
     discordWebhookSecret,
     viteAdminSecret,
     jwtFallbackSecret,
+    huggingFaceToken,
+    huggingFaceTokenBody,
   ];
 
   return {
@@ -178,6 +184,8 @@ export function createSyntheticSecrets(): SyntheticSecrets {
     discordWebhookSecret,
     viteAdminSecret,
     jwtFallbackSecret,
+    huggingFaceToken,
+    huggingFaceTokenBody,
     rawSecretFragments,
   };
 }
@@ -279,6 +287,14 @@ export function buildVulnerableSecretFiles(
       `  '${mongoUri}';`,
       '',
       `export const SIGNING_PRIVATE_KEY = \`${secrets.pemPrivateKey}\`;`,
+      '',
+    ].join('\n'),
+
+    'ml/hf_client.py': [
+      'from huggingface_hub import InferenceClient',
+      '',
+      `HF_API_TOKEN = "${secrets.huggingFaceToken}"`,
+      'client = InferenceClient(token=HF_API_TOKEN)',
       '',
     ].join('\n'),
   };

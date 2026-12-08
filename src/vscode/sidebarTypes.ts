@@ -1,12 +1,23 @@
 import type { PlanTier } from '../licensing/licenseService';
-import type { RuleCategory, RuleTier, ScoreBreakdown, Severity } from '../types';
+import type {
+  RuleCategory,
+  RuleTier,
+  ScoreBreakdown,
+  Severity,
+  SkipReasonCounts,
+} from '../types';
 
 /** Semantic visual tone mapped from the Launch Readiness Score. */
-export type LaunchVerdictTone = 'critical' | 'high' | 'medium' | 'safe';
+export type LaunchVerdictTone = 'critical' | 'high' | 'medium' | 'safe' | 'neutral';
 
 /** Launch Readiness Verdict badge shown in the sidebar hero. */
 export interface LaunchVerdict {
-  readonly label: 'DO NOT SHIP' | 'FIX BEFORE LAUNCH' | 'ALMOST READY' | 'READY TO SHIP';
+  readonly label:
+    | 'DO NOT SHIP'
+    | 'FIX BEFORE LAUNCH'
+    | 'ALMOST READY'
+    | 'READY TO SHIP'
+    | 'NOT ASSESSED';
   readonly tone: LaunchVerdictTone;
 }
 
@@ -41,6 +52,8 @@ export interface SidebarDashboardState {
   readonly errorMessage?: string;
   readonly workspaceName?: string;
   readonly filesScanned: number;
+  readonly filesSkipped?: number;
+  readonly skipReasons?: SkipReasonCounts;
   readonly durationMs: number;
   readonly scannedAt?: string;
   readonly score: ScoreBreakdown;

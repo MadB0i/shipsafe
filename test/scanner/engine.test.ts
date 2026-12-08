@@ -3,6 +3,9 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'node:test';
+import { buildMasterFixPrompt } from '../../src/prompts/fixPromptBuilder';
+import { buildMarkdownReport } from '../../src/reports/markdownReport';
+import { getScoreVerdict } from '../../src/scanner/coverage';
 import {
   calculateScore,
   deduplicateFindings,
@@ -10,6 +13,7 @@ import {
   scanWorkspace,
   sortFindings,
 } from '../../src/scanner/engine';
+import { MAX_FILE_SIZE_BYTES } from '../../src/scanner/fileWalker';
 import type { Finding, Rule } from '../../src/types';
 
 function makeDummyFinding(overrides: Partial<Finding>): Finding {
@@ -136,9 +140,55 @@ describe('scanWorkspace & scanFile', () => {
       const missingResult = await scanFile(path.join(root, 'does-not-exist.ts'), root, [freeRule]);
       assert.equal(missingResult.filesScanned, 0);
       assert.equal(missingResult.filesSkipped, 1);
+      assert.equal(missingResult.skipReasons?.['not-found'], 1);
       assert.equal(missingResult.score.score, 100);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports NOT ASSESSED when 0 eligible files are scanned (large .ipynb >500 KB) and flags incomplete coverage when >=1 file is scanned', async () => {
+    const rootOnlyLarge = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-cov-zero-'));
+    const rootMixed = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-cov-mixed-'));
+    try {
+      const largeNotebook = JSON.stringify({
+        cells: [{ cell_type: 'markdown', source: ['# ' + 'x'.repeat(MAX_FILE_SIZE_BYTES + 1024)] }],
+        nbformat: 4,
+      });
+
+      // 1. Workspace with ONLY a >500 KB benign notebook -> 0 scanned, 1 skipped, NOT ASSESSED
+      await fs.writeFile(path.join(rootOnlyLarge, 'huge.ipynb'), largeNotebook, 'utf8');
+      const zeroRes = await scanWorkspace(rootOnlyLarge);
+      assert.equal(zeroRes.filesScanned, 0);
+      assert.equal(zeroRes.filesSkipped, 1);
+      assert.equal(zeroRes.skipReasons?.['too-large'], 1);
+      assert.equal(getScoreVerdict(zeroRes.score.score, zeroRes.filesScanned).label, 'NOT ASSESSED');
+
+      const zeroMaster = buildMasterFixPrompt(zeroRes);
+      const zeroReport = buildMarkdownReport(zeroRes);
+      assert.match(zeroMaster, /NOT ASSESSED/i);
+      assert.equal(zeroMaster.includes('READY TO SHIP'), false);
+      assert.match(zeroReport, /NOT ASSESSED/);
+      assert.equal(zeroReport.includes('READY TO SHIP'), false);
+      assert.equal(zeroReport.includes('100/100'), false);
+
+      // 2. Workspace with 1 clean file + 1 large >500 KB notebook -> score 100/100 + incomplete indicator
+      await fs.writeFile(path.join(rootMixed, 'clean.py'), 'print("hello world")\n', 'utf8');
+      await fs.writeFile(path.join(rootMixed, 'huge.ipynb'), largeNotebook, 'utf8');
+      const mixedRes = await scanWorkspace(rootMixed);
+      assert.equal(mixedRes.filesScanned, 1);
+      assert.equal(mixedRes.filesSkipped, 1);
+      assert.equal(mixedRes.skipReasons?.['too-large'], 1);
+      assert.equal(mixedRes.score.score, 100);
+      assert.equal(getScoreVerdict(mixedRes.score.score, mixedRes.filesScanned).label, 'READY TO SHIP');
+
+      const mixedMaster = buildMasterFixPrompt(mixedRes);
+      const mixedReport = buildMarkdownReport(mixedRes);
+      assert.match(mixedMaster, /1 file skipped \(>500 KB\)/);
+      assert.match(mixedReport, /1 file skipped \((?:>|&gt;)500 KB\)/);
+    } finally {
+      await fs.rm(rootOnlyLarge, { recursive: true, force: true });
+      await fs.rm(rootMixed, { recursive: true, force: true });
     }
   });
 });

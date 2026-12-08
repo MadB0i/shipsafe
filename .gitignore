@@ -161,3 +161,6 @@ demo-app/
 
 # Packaged VSIX artifacts
 *.vsix
+
+# Marketing video exports
+exports/

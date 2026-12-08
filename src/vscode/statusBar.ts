@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import type { ScoreBreakdown } from '../types';
+import {
+  formatIncompleteCoverageText,
+  formatUnassessedCoverageText,
+  getScoreVerdict,
+} from '../scanner/coverage';
+import type { ScanCoverageSummary, ScoreBreakdown } from '../types';
 
 /** Command invoked when the user clicks the ShipSafe status bar item. */
 export const SCAN_WORKSPACE_COMMAND = 'shipsafe.scanWorkspace';
@@ -9,16 +14,6 @@ function formatFindingSummary(score: ScoreBreakdown): string {
     return 'No security issues detected';
   }
   return `${score.criticalCount} critical, ${score.highCount} high, ${score.mediumCount} medium`;
-}
-
-function getScoreBadgeLabel(score: number): string {
-  if (score >= 80) {
-    return 'Healthy';
-  }
-  if (score >= 50) {
-    return 'Needs Attention';
-  }
-  return 'High Risk';
 }
 
 /**
@@ -70,9 +65,41 @@ export class ShipSafeStatusBar implements vscode.Disposable {
   }
 
   /**
-   * Display the Launch Readiness Score (0–100) with theme-safe color coding and breakdown tooltip.
+   * Display the Launch Readiness Score (0–100) — or explicit `Not Assessed` when
+   * `coverage.filesScanned === 0` — with theme-safe color coding and breakdown tooltip.
    */
-  updateScore(score: ScoreBreakdown): void {
+  updateScore(score: ScoreBreakdown, coverage?: ScanCoverageSummary): void {
+    const filesScanned = coverage?.filesScanned;
+    const isUnassessed =
+      typeof filesScanned === 'number' && filesScanned <= 0 && score.totalFindings === 0;
+
+    if (isUnassessed) {
+      const unassessedNote = formatUnassessedCoverageText(
+        coverage?.filesSkipped,
+        coverage?.skipReasons
+      );
+      this.item.text = '$(shield) ShipSafe: Not Assessed';
+      this.item.backgroundColor = undefined;
+      this.item.color = undefined;
+      this.item.tooltip = new vscode.MarkdownString(
+        [
+          '**ShipSafe: Not Assessed**',
+          '',
+          `- Coverage: **${unassessedNote}**`,
+          '',
+          '_Click to run ShipSafe workspace scan_',
+        ].join('\n')
+      );
+      this.item.accessibilityInformation = {
+        label: `ShipSafe Not Assessed: ${unassessedNote}. Click to scan workspace.`,
+        role: 'button',
+      };
+      return;
+    }
+
+    const verdict = getScoreVerdict(score.score, filesScanned);
+    const incompleteNote = formatIncompleteCoverageText(coverage?.skipReasons);
+
     this.item.text = `$(shield) ShipSafe: ${score.score}/100`;
     this.item.color = undefined;
 
@@ -84,22 +111,23 @@ export class ShipSafeStatusBar implements vscode.Disposable {
       this.item.backgroundColor = undefined;
     }
 
-    const tooltip = new vscode.MarkdownString(
-      [
-        `**ShipSafe Launch Readiness Score: ${score.score}/100** (${getScoreBadgeLabel(score.score)})`,
-        '',
-        `- Critical: **${score.criticalCount}**`,
-        `- High: **${score.highCount}**`,
-        `- Medium: **${score.mediumCount}**`,
-        `- Total Findings: **${score.totalFindings}**`,
-        '',
-        '_Click to run ShipSafe workspace scan_',
-      ].join('\n')
-    );
-    this.item.tooltip = tooltip;
+    const tooltipLines = [
+      `**ShipSafe Launch Readiness Score: ${score.score}/100** (${verdict.label})`,
+      '',
+      `- Critical: **${score.criticalCount}**`,
+      `- High: **${score.highCount}**`,
+      `- Medium: **${score.mediumCount}**`,
+      `- Total Findings: **${score.totalFindings}**`,
+    ];
+    if (incompleteNote) {
+      tooltipLines.push(`- Coverage: **Incomplete (${incompleteNote})**`);
+    }
+    tooltipLines.push('', '_Click to run ShipSafe workspace scan_');
+
+    this.item.tooltip = new vscode.MarkdownString(tooltipLines.join('\n'));
 
     this.item.accessibilityInformation = {
-      label: `ShipSafe Launch Readiness Score ${score.score} out of 100. ${formatFindingSummary(score)}. Click to scan workspace.`,
+      label: `ShipSafe Launch Readiness Score ${score.score} out of 100. ${formatFindingSummary(score)}.${incompleteNote ? ` Incomplete coverage: ${incompleteNote}.` : ''} Click to scan workspace.`,
       role: 'button',
     };
   }

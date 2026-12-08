@@ -3,6 +3,8 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'node:test';
+import { buildMasterFixPrompt, redactSecrets } from '../../src/prompts/fixPromptBuilder';
+import { buildMarkdownReport } from '../../src/reports/markdownReport';
 import { getRuleById } from '../../src/rules';
 import { scanWorkspace } from '../../src/scanner/engine';
 import type { RuleContext, WalkedFile, WorkspaceContext } from '../../src/types';
@@ -285,6 +287,169 @@ describe('secret rules (SS-SEC-001..010)', () => {
       const cfg001 = res.findings.filter((f) => f.ruleId === 'SS-CFG-001');
       assert.equal(cfg001.length, 1);
       assert.equal(cfg001[0].relativePath, '.env');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('SS-SEC-011 detects Hugging Face tokens in Python and small .ipynb without false positives on env lookups, templates, repo IDs, or redacted strings', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-hf-sec-'));
+    try {
+      const synthHf = ['hf', 'Kz7mN2pQ9rS4tU6vW1xY3zA8bC5dE0fG2h'].join('_');
+      const redactedHf = ['hf', '***REDACTED***'].join('_');
+
+      await fs.writeFile(
+        path.join(root, 'app.py'),
+        [
+          'import os',
+          'from huggingface_hub import hf_hub_download',
+          'REPO_ID = "meta-llama/Llama-3-8B"',
+          'SAFE_TOKEN = os.environ["HF_TOKEN"]',
+          `ALREADY_REDACTED = "${redactedHf}"`,
+          `LEAKED_TOKEN = "${synthHf}"`,
+          'def run_inference():',
+          '    return hf_hub_download(repo_id=REPO_ID, filename="config.json")',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+
+      await fs.writeFile(
+        path.join(root, 'client.ts'),
+        'export const token = process.env.HF_TOKEN;\n',
+        'utf8'
+      );
+
+      await fs.writeFile(
+        path.join(root, '.env.example'),
+        'HF_TOKEN=\nNEXT_PUBLIC_APP_NAME=shipsafe-demo\n',
+        'utf8'
+      );
+
+      await fs.writeFile(
+        path.join(root, 'demo.ipynb'),
+        JSON.stringify(
+          {
+            cells: [
+              {
+                cell_type: 'code',
+                source: [`token = "${synthHf}"\n`, 'model_name = "mistralai/Mistral-7B-v0.3"\n'],
+              },
+            ],
+            nbformat: 4,
+            nbformat_minor: 5,
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const res = await scanWorkspace(root);
+      const hfFindings = res.findings.filter((f) => f.ruleId === 'SS-SEC-011');
+      assert.equal(hfFindings.length, 2);
+      assert.deepEqual(
+        hfFindings.map((f) => f.relativePath).sort(),
+        ['app.py', 'demo.ipynb']
+      );
+
+      for (const finding of hfFindings) {
+        assert.equal(finding.tier, 'free');
+        assert.match(finding.explanation, /scope|validity/i);
+        assert.match(finding.fixPrompt, /HF_TOKEN|Space Secrets/i);
+        assert.match(finding.fixPrompt, /rotate|revoke/i);
+      }
+
+      // Independent redaction assertions: raw secret absent everywhere, non-secret code preserved
+      const masterPrompt = buildMasterFixPrompt(res);
+      const report = buildMarkdownReport(res);
+      const serialized = JSON.stringify(hfFindings);
+
+      assert.equal(serialized.includes(synthHf), false);
+      assert.equal(masterPrompt.includes(synthHf), false);
+      assert.equal(report.includes(synthHf), false);
+      assert.ok(serialized.includes(redactedHf));
+      assert.ok(masterPrompt.includes(redactedHf));
+      assert.ok(report.includes(redactedHf));
+      assert.ok(hfFindings[0].snippet.includes('LEAKED_TOKEN') || hfFindings[0].snippet.includes('token'));
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('SS-SEC-006 differentiates Firebase client config, Gemini server credentials, and ambiguous context using the same synthetic AIza value', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'shipsafe-sec006-ctx-'));
+    try {
+      const sameAiZaKey = ['AIza', 'SyB9kL2mN5pQ8rS1tU4vW7xY0zA3bC6dE9f'].join('');
+
+      await fs.writeFile(
+        path.join(root, 'firebase.ts'),
+        [
+          "import { initializeApp } from 'firebase/app';",
+          'export const firebaseConfig = {',
+          `  apiKey: "${sameAiZaKey}",`,
+          '  authDomain: "shipsafe-demo.firebaseapp.com",',
+          '  projectId: "shipsafe-demo",',
+          '};',
+          'export const firebaseApp = initializeApp(firebaseConfig);',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+
+      await fs.writeFile(
+        path.join(root, 'gemini_worker.py'),
+        [
+          'import google.generativeai as genai',
+          `GEMINI_API_KEY = "${sameAiZaKey}"`,
+          'genai.configure(api_key=GEMINI_API_KEY)',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+
+      await fs.writeFile(
+        path.join(root, 'unknown_key.ts'),
+        `export const googleCloudToken = "${sameAiZaKey}";\n`,
+        'utf8'
+      );
+
+      const res = await scanWorkspace(root);
+      const sec006 = res.findings.filter((f) => f.ruleId === 'SS-SEC-006');
+      assert.equal(sec006.length, 3);
+
+      const firebaseFinding = sec006.find((f) => f.relativePath === 'firebase.ts');
+      const geminiFinding = sec006.find((f) => f.relativePath === 'gemini_worker.py');
+      const ambiguousFinding = sec006.find((f) => f.relativePath === 'unknown_key.ts');
+      assert.ok(firebaseFinding && geminiFinding && ambiguousFinding);
+
+      // Firebase client config guidance checks API restrictions, Security Rules, and App Check
+      assert.match(firebaseFinding.message, /Firebase client/i);
+      assert.match(firebaseFinding.fixPrompt, /Security Rules/i);
+      assert.match(firebaseFinding.fixPrompt, /App Check/i);
+      assert.match(firebaseFinding.fixPrompt, /restrictions/i);
+
+      // Gemini server credential strongly advises server env, separate keys, and rotation
+      assert.match(geminiFinding.message, /Gemini/i);
+      assert.match(geminiFinding.fixPrompt, /GEMINI_API_KEY/);
+      assert.match(geminiFinding.fixPrompt, /separate API keys/i);
+      assert.match(geminiFinding.fixPrompt, /rotate/i);
+
+      // Ambiguous context explicitly indicates review needed
+      assert.match(ambiguousFinding.message, /review needed/i);
+      assert.match(ambiguousFinding.fixPrompt, /Review what Google Cloud APIs/i);
+
+      // Independent redaction + preserved non-secret code
+      const masterPrompt = buildMasterFixPrompt(res);
+      const report = buildMarkdownReport(res);
+      for (const output of [JSON.stringify(sec006), masterPrompt, report]) {
+        assert.equal(output.includes(sameAiZaKey), false);
+        assert.ok(output.includes('AIza***REDACTED***'));
+      }
+      assert.ok(firebaseFinding.snippet.includes('apiKey'));
+      assert.ok(geminiFinding.snippet.includes('GEMINI_API_KEY'));
+      assert.ok(ambiguousFinding.snippet.includes('googleCloudToken'));
+      assert.equal(redactSecrets(`const x = "${sameAiZaKey}";`), 'const x = "AIza***REDACTED***";');
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

@@ -2,6 +2,17 @@
 
 All notable changes to **ShipSafe** will be documented in this file.
 
+## [0.2.0] - 2026-12-08
+
+### Added
+- **Free Rule `SS-SEC-011` (Hugging Face Access Tokens):** Detects hardcoded `hf_` token literals in source files and small `.ipynb` notebooks with provider-specific scope caveats and `HF_TOKEN` / Space Secrets remediation, while ignoring `os.environ["HF_TOKEN"]`, `process.env.HF_TOKEN`, `.env.example` templates, public repo IDs, and already-redacted `hf_***REDACTED***` strings.
+- **Paired Regression Suite & Redaction Coverage:** Expanded automated suite to 89 tests across 30 suites covering `SS-SEC-011`, paired `SS-SEC-006` context classification, `NOT ASSESSED` / `>500 KB` incomplete-coverage states, and whole-secret redaction with preserved non-secret code.
+
+### Changed
+- **Context-Aware `SS-SEC-006` (`AIza` Keys):** Retains `AIza` detection across files while branching diagnostics and `Copy Fix` prompts across Firebase client config (verify API restrictions, Security Rules, and App Check), Gemini / server credentials (server env storage, separate keys per service, rotation), and ambiguous keys (review needed).
+- **Scan Coverage Semantics:** Tracks per-reason file skips (`too-large`, etc.) while keeping the `500 KB` per-file guardrail. Scans with `0` eligible files report an explicit **`NOT ASSESSED`** verdict across the Status Bar, Sidebar HUD, master prompt, and `SHIPSAFE-REPORT.md`, while partial scans surface incomplete-coverage indicators (`1 file skipped (>500 KB)`).
+- **Documentation Clarity:** Added explicit clipboard vs. AI-client editor access boundary note to `README.md`.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

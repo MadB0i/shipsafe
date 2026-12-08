@@ -7,13 +7,23 @@ import { buildMasterFixPrompt, redactSecrets } from './prompts/fixPromptBuilder'
 import { buildMarkdownReport } from './reports/markdownReport';
 import { ALL_RULES } from './rules';
 import {
+  formatIncompleteCoverageText,
+  formatUnassessedCoverageText,
+} from './scanner/coverage';
+import {
   calculateScore,
   deduplicateFindings,
   scanFile,
   scanWorkspace,
   sortFindings,
 } from './scanner/engine';
-import type { Finding, ScanResult, ScoreBreakdown } from './types';
+import type {
+  Finding,
+  ScanResult,
+  ScoreBreakdown,
+  SkipReasonCounts,
+  SkippedFileReason,
+} from './types';
 import {
   COPY_FIX_PROMPT_COMMAND,
   ShipSafeCodeActionProvider,
@@ -46,6 +56,7 @@ interface TrackedScanMetadata {
   readonly targetFile?: string;
   readonly filesScanned: number;
   readonly filesSkipped: number;
+  readonly skipReasons?: SkipReasonCounts;
   readonly ruleCount: number;
   readonly durationMs: number;
   readonly scannedAt: string;
@@ -135,6 +146,19 @@ function mergeWorkspaceResults(
   );
   const filesScanned = results.reduce((sum, result) => sum + result.filesScanned, 0);
   const filesSkipped = results.reduce((sum, result) => sum + result.filesSkipped, 0);
+  const mergedReasons: Partial<Record<SkippedFileReason, number>> = {};
+  for (const result of results) {
+    if (!result.skipReasons) {
+      continue;
+    }
+    for (const [reason, count] of Object.entries(result.skipReasons) as Array<
+      [SkippedFileReason, number | undefined]
+    >) {
+      if (typeof count === 'number' && count > 0) {
+        mergedReasons[reason] = (mergedReasons[reason] ?? 0) + count;
+      }
+    }
+  }
   const ruleCount = results[0]?.ruleCount ?? 0;
 
   return {
@@ -144,6 +168,7 @@ function mergeWorkspaceResults(
     durationMs: Date.now() - startedAtMs,
     filesScanned,
     filesSkipped,
+    skipReasons: mergedReasons,
     ruleCount,
     findings,
     score: calculateScore(findings),
@@ -384,12 +409,18 @@ class ShipSafeExtensionController implements vscode.Disposable {
         mode: 'workspace',
         filesScanned: combined.filesScanned,
         filesSkipped: combined.filesSkipped,
+        skipReasons: combined.skipReasons,
         ruleCount: combined.ruleCount || ALL_RULES.length,
         durationMs: combined.durationMs,
         scannedAt: combined.scannedAt || new Date().toISOString(),
       };
 
-      this.statusBar.updateScore(score);
+      const coverageSummary = {
+        filesScanned: combined.filesScanned,
+        filesSkipped: combined.filesSkipped,
+        skipReasons: combined.skipReasons,
+      };
+      this.statusBar.updateScore(score, coverageSummary);
       this.sidebarProvider.updateFromScan(combined, {
         workspaceName,
         findings: allFindings,
@@ -398,10 +429,21 @@ class ShipSafeExtensionController implements vscode.Disposable {
       this.logWorkspaceSummary(combined, score);
 
       if (options.notify) {
-        this.showNotificationWithOutput(
-          `ShipSafe: Launch Readiness Score ${score.score}/100 — ${formatFindingsBreakdown(score)}.`,
-          score.totalFindings > 0
-        );
+        if (combined.filesScanned <= 0 && score.totalFindings === 0) {
+          const unassessedNote = formatUnassessedCoverageText(
+            combined.filesSkipped,
+            combined.skipReasons
+          );
+          void vscode.window.showInformationMessage(
+            `ShipSafe: Not assessed — ${unassessedNote}.`
+          );
+        } else {
+          const incompleteNote = formatIncompleteCoverageText(combined.skipReasons);
+          this.showNotificationWithOutput(
+            `ShipSafe: Launch Readiness Score ${score.score}/100 — ${formatFindingsBreakdown(score)}${incompleteNote ? ` (${incompleteNote})` : ''}.`,
+            score.totalFindings > 0
+          );
+        }
       }
     } catch (err: unknown) {
       if (!this.disposed && scanEpoch === this.latestWorkspaceEpoch) {
@@ -511,16 +553,25 @@ class ShipSafeExtensionController implements vscode.Disposable {
         uri: document.uri,
         result,
       });
-      const updatedScore = this.diagnostics.applyFileScan(document.uri, result);
-      this.statusBar.updateScore(updatedScore);
-
-      const allFindings = this.diagnostics.getAllFindings();
-      const folders = getLocalWorkspaceFolders();
-      const workspaceName = getWorkspaceDisplayName(folders);
       const effectiveFilesScanned =
         this.lastScanMetadata && this.lastScanMetadata.filesScanned > 0
           ? this.lastScanMetadata.filesScanned
           : result.filesScanned;
+      const effectiveFilesSkipped =
+        this.lastScanMetadata?.filesSkipped ?? result.filesSkipped;
+      const effectiveSkipReasons =
+        this.lastScanMetadata?.skipReasons ?? result.skipReasons;
+
+      const updatedScore = this.diagnostics.applyFileScan(document.uri, result);
+      this.statusBar.updateScore(updatedScore, {
+        filesScanned: effectiveFilesScanned,
+        filesSkipped: effectiveFilesSkipped,
+        skipReasons: effectiveSkipReasons,
+      });
+
+      const allFindings = this.diagnostics.getAllFindings();
+      const folders = getLocalWorkspaceFolders();
+      const workspaceName = getWorkspaceDisplayName(folders);
 
       const priorMode = this.lastScanMetadata?.mode;
       this.hasCompletedScan = true;
@@ -529,7 +580,8 @@ class ShipSafeExtensionController implements vscode.Disposable {
         mode: priorMode === 'workspace' ? 'workspace' : 'file',
         targetFile: priorMode === 'workspace' ? undefined : result.targetFile,
         filesScanned: effectiveFilesScanned,
-        filesSkipped: this.lastScanMetadata?.filesSkipped ?? result.filesSkipped,
+        filesSkipped: effectiveFilesSkipped,
+        skipReasons: effectiveSkipReasons,
         ruleCount:
           result.ruleCount || (this.lastScanMetadata?.ruleCount ?? ALL_RULES.length),
         durationMs: result.durationMs,
@@ -541,18 +593,24 @@ class ShipSafeExtensionController implements vscode.Disposable {
         findings: allFindings,
         score: updatedScore,
         filesScanned: effectiveFilesScanned,
+        filesSkipped: effectiveFilesSkipped,
+        skipReasons: effectiveSkipReasons,
         durationMs: result.durationMs,
         scannedAt: result.scannedAt,
       });
 
       const targetLabel = result.targetFile ?? document.fileName;
       if (result.filesSkipped > 0) {
+        const skipScoreLabel =
+          effectiveFilesScanned <= 0 && updatedScore.totalFindings === 0
+            ? 'Not Assessed'
+            : `${updatedScore.score}/100`;
         this.logLine(
-          `Skipped ${targetLabel} (${result.durationMs}ms; ignored, binary, or >500KB). Workspace Score: ${updatedScore.score}/100.`
+          `Skipped ${targetLabel} (${result.durationMs}ms; ignored, binary, or >500KB). Workspace Status: ${skipScoreLabel}.`
         );
         if (notify) {
           void vscode.window.showInformationMessage(
-            `ShipSafe: Skipped ${targetLabel} (ignored, binary, or >500KB). Score: ${updatedScore.score}/100.`
+            `ShipSafe: Skipped ${targetLabel} (ignored, binary, or >500KB). Status: ${skipScoreLabel}.`
           );
         }
         return;
@@ -755,7 +813,9 @@ class ShipSafeExtensionController implements vscode.Disposable {
     const scanResult = this.buildCurrentScanResult();
     if (scanResult.findings.length === 0) {
       void vscode.window.showInformationMessage(
-        'ShipSafe: No security findings to copy — your workspace is clean.'
+        scanResult.filesScanned <= 0
+          ? 'ShipSafe: No security findings to copy — 0 eligible files scanned (not assessed).'
+          : 'ShipSafe: No security findings to copy — your workspace is clean.'
       );
       return;
     }
@@ -918,7 +978,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
     }
 
     await this.promptUpgradeToPro(
-      'unlock all 20 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard'
+      'unlock all 21 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard'
     );
   }
 
@@ -1029,6 +1089,9 @@ class ShipSafeExtensionController implements vscode.Disposable {
       durationMs: this.lastScanMetadata?.durationMs ?? 0,
       filesScanned: this.lastScanMetadata?.filesScanned ?? 0,
       filesSkipped: this.lastScanMetadata?.filesSkipped ?? 0,
+      ...(this.lastScanMetadata?.skipReasons
+        ? { skipReasons: this.lastScanMetadata.skipReasons }
+        : {}),
       ruleCount: this.lastScanMetadata?.ruleCount || ALL_RULES.length,
       findings,
       score,

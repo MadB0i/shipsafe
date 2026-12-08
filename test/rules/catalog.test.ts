@@ -22,6 +22,7 @@ const EXPECTED_RULE_SPECS: ReadonlyArray<{
   { id: 'SS-SEC-008', severity: 'critical', category: 'secrets' },
   { id: 'SS-SEC-009', severity: 'critical', category: 'secrets' },
   { id: 'SS-SEC-010', severity: 'high', category: 'secrets' },
+  { id: 'SS-SEC-011', severity: 'critical', category: 'secrets' },
   { id: 'SS-CFG-001', severity: 'critical', category: 'misconfig' },
   { id: 'SS-CFG-002', severity: 'critical', category: 'misconfig' },
   { id: 'SS-CFG-003', severity: 'critical', category: 'misconfig' },
@@ -35,13 +36,13 @@ const EXPECTED_RULE_SPECS: ReadonlyArray<{
 ];
 
 describe('rules catalog', () => {
-  it('registers all 20 unique security rules with valid metadata and tiers', () => {
-    assert.equal(SECRET_RULES.length, 10);
+  it('registers all 21 unique security rules with valid metadata and tiers', () => {
+    assert.equal(SECRET_RULES.length, 11);
     assert.equal(MISCONFIG_RULES.length, 10);
-    assert.equal(ALL_RULES.length, 20);
+    assert.equal(ALL_RULES.length, 21);
 
     const ids = new Set(ALL_RULES.map((r) => r.id));
-    assert.equal(ids.size, 20);
+    assert.equal(ids.size, 21);
 
     const tiers = new Set<string>();
     for (const spec of EXPECTED_RULE_SPECS) {

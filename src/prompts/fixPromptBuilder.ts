@@ -1,6 +1,10 @@
 import { getRuleById } from '../rules';
+import {
+  formatIncompleteCoverageText,
+  formatUnassessedCoverageText,
+  getScoreVerdict,
+} from '../scanner/coverage';
 import type { Finding, Rule, ScanResult, Severity } from '../types';
-import { getScoreVerdict } from '../vscode/webviewHtml';
 
 /** Parameters required to construct a redacted, ready-to-paste AI fix prompt. */
 export interface BuildFixPromptParams {
@@ -10,6 +14,8 @@ export interface BuildFixPromptParams {
   readonly snippet: string;
   readonly explicitSecrets?: readonly string[];
   readonly extraContext?: string;
+  readonly explanationOverride?: string;
+  readonly fixPromptTemplateOverride?: string;
 }
 
 const KNOWN_SAFE_PREFIXES: readonly string[] = [
@@ -271,6 +277,10 @@ function extractHowToFixSection(fixPrompt: string): string | undefined {
  * falling back to the `### How to Fix` section of `finding.fixPrompt` or `finding.message`.
  */
 export function resolveFindingRemediation(finding: Finding): string {
+  const customRemediation = finding.remediation?.trim();
+  if (customRemediation) {
+    return customRemediation;
+  }
   const ruleTemplate = getRuleById(finding.ruleId)?.fixPromptTemplate?.trim();
   if (ruleTemplate) {
     return ruleTemplate;
@@ -302,10 +312,27 @@ export function resolveFindingRootCause(finding: Finding): string {
  * Claude, GitHub Copilot, or ChatGPT to remediate a ShipSafe finding.
  */
 export function buildFixPrompt(params: BuildFixPromptParams): string {
-  const { rule, relativePath, line, snippet, explicitSecrets, extraContext } = params;
+  const {
+    rule,
+    relativePath,
+    line,
+    snippet,
+    explicitSecrets,
+    extraContext,
+    explanationOverride,
+    fixPromptTemplateOverride,
+  } = params;
   const safeLine = Math.max(1, Math.floor(line));
   const safeSnippet = redactSecrets(snippet.trim(), explicitSecrets);
   const fence = chooseFence(safeSnippet);
+  const explanationText = redactSecrets(
+    (explanationOverride?.trim() || rule.explanation.trim()),
+    explicitSecrets
+  );
+  const howToFixText = redactSecrets(
+    (fixPromptTemplateOverride?.trim() || rule.fixPromptTemplate.trim()),
+    explicitSecrets
+  );
 
   const sections: string[] = [
     'Fix the following security vulnerability detected by ShipSafe:',
@@ -319,10 +346,10 @@ export function buildFixPrompt(params: BuildFixPromptParams): string {
     fence,
     '',
     '### Why This Is Risky',
-    rule.explanation.trim(),
+    explanationText,
     '',
     '### How to Fix',
-    rule.fixPromptTemplate.trim(),
+    howToFixText,
   ];
 
   if (extraContext && extraContext.trim().length > 0) {
@@ -344,20 +371,46 @@ export function buildFixPrompt(params: BuildFixPromptParams): string {
  */
 export function buildMasterFixPrompt(scanResult: ScanResult): string {
   const { findings, score } = scanResult;
-  const verdict = getScoreVerdict(score.score);
+  const verdict = getScoreVerdict(score.score, scanResult.filesScanned);
+  const incompleteText = formatIncompleteCoverageText(scanResult.skipReasons);
 
-  if (findings.length === 0) {
+  if (scanResult.filesScanned <= 0 && findings.length === 0) {
+    const coverageNote = formatUnassessedCoverageText(
+      scanResult.filesSkipped,
+      scanResult.skipReasons
+    );
     return redactSecrets(
       [
-        'ShipSafe Security Scan: No security vulnerabilities detected.',
+        'ShipSafe Security Scan: Workspace not assessed (0 eligible files scanned).',
         '',
-        `- **Launch Readiness Score**: ${score.score}/100 (${verdict.label})`,
-        `- **Files Scanned**: ${scanResult.filesScanned}`,
-        '- **Findings**: 0 total (0 critical, 0 high, 0 medium)',
+        `- **Launch Readiness Status**: ${verdict.label}`,
+        '- **Files Scanned**: 0',
+        `- **Coverage**: ${coverageNote}`,
+        '- **Findings**: 0 detected in scanned scope',
         '',
-        'Your workspace is clean — no remediation is required.',
+        'No eligible files were scanned — review `.gitignore` rules or files exceeding the 500 KB per-file limit before treating this workspace as clean.',
       ].join('\n')
     );
+  }
+
+  if (findings.length === 0) {
+    const lines = [
+      'ShipSafe Security Scan: No security vulnerabilities detected.',
+      '',
+      `- **Launch Readiness Score**: ${score.score}/100 (${verdict.label})`,
+      `- **Files Scanned**: ${scanResult.filesScanned}`,
+    ];
+    if (incompleteText) {
+      lines.push(`- **Coverage Warning**: Incomplete scan — ${incompleteText}`);
+    }
+    lines.push(
+      '- **Findings**: 0 total (0 critical, 0 high, 0 medium)',
+      '',
+      incompleteText
+        ? `No issues were detected in the scanned files, but ${incompleteText} could not be assessed.`
+        : 'Your workspace is clean — no remediation is required.'
+    );
+    return redactSecrets(lines.join('\n'));
   }
 
   const orderedFindings = sortFindingsByPriority(findings);
@@ -367,6 +420,7 @@ export function buildMasterFixPrompt(scanResult: ScanResult): string {
     `- **Launch Readiness Score**: ${score.score}/100 (${verdict.label})`,
     `- **Findings**: ${score.totalFindings} total (${score.criticalCount} critical, ${score.highCount} high, ${score.mediumCount} medium)`,
     `- **Files Scanned**: ${scanResult.filesScanned}`,
+    ...(incompleteText ? [`- **Coverage Warning**: Incomplete scan — ${incompleteText}`] : []),
     '',
     '## Instructions for Cursor Composer / Claude Code / ChatGPT',
     '- Fix every listed vulnerability in strict priority order (`CRITICAL` -> `HIGH` -> `MEDIUM`) without breaking existing app functionality.',

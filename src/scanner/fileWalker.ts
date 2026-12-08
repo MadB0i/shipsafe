@@ -1,6 +1,12 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import type { WalkedFile, WorkspaceContext, WorkspacePackageJson } from '../types';
+import type {
+  SkipReasonCounts,
+  SkippedFileReason,
+  WalkedFile,
+  WorkspaceContext,
+  WorkspacePackageJson,
+} from '../types';
 
 /** Maximum file size scanned by ShipSafe (500 KB). */
 export const MAX_FILE_SIZE_BYTES = 500 * 1024;
@@ -123,17 +129,10 @@ export interface WalkWorkspaceResult {
   readonly files: WalkedFile[];
   readonly workspace: WorkspaceContext;
   readonly filesSkipped: number;
+  readonly skipReasons: SkipReasonCounts;
 }
 
-/** Reason a single file was skipped by `readSingleFile`. */
-export type SkippedFileReason =
-  | 'not-found'
-  | 'not-a-file'
-  | 'ignored-dir'
-  | 'lockfile'
-  | 'gitignored'
-  | 'too-large'
-  | 'binary';
+export type { SkippedFileReason };
 
 /** Result returned by `readSingleFile`. */
 export interface ReadSingleFileResult {
@@ -617,6 +616,11 @@ export async function walkWorkspace(
   const gitignorePaths: string[] = [];
   const files: WalkedFile[] = [];
   let filesSkipped = 0;
+  const skipReasons: Partial<Record<SkippedFileReason, number>> = {};
+  const recordSkip = (reason: SkippedFileReason): void => {
+    filesSkipped++;
+    skipReasons[reason] = (skipReasons[reason] ?? 0) + 1;
+  };
 
   interface PendingFile {
     readonly absolutePath: string;
@@ -667,13 +671,17 @@ export async function walkWorkspace(
       const entryRel = dirRelPath ? `${dirRelPath}/${name}` : name;
 
       if (entry.isSymbolicLink()) {
-        filesSkipped++;
+        recordSkip('not-a-file');
         continue;
       }
 
       if (entry.isDirectory()) {
-        if (skippedDirs.has(name) || matcher.isIgnored(entryRel, true)) {
-          filesSkipped++;
+        if (skippedDirs.has(name)) {
+          recordSkip('ignored-dir');
+          continue;
+        }
+        if (matcher.isIgnored(entryRel, true)) {
+          recordSkip('gitignored');
           continue;
         }
         subdirs.push({ abs: entryAbs, rel: entryRel });
@@ -685,13 +693,13 @@ export async function walkWorkspace(
       }
 
       if (isLockfile(name)) {
-        filesSkipped++;
+        recordSkip('lockfile');
         continue;
       }
 
       const ext = path.extname(name).toLowerCase();
       if (BINARY_EXTENSIONS.has(ext)) {
-        filesSkipped++;
+        recordSkip('binary');
         continue;
       }
 
@@ -700,7 +708,7 @@ export async function walkWorkspace(
 
       // CRITICAL: Respect .gitignore, EXCEPT always inspect .env* files
       if (isGitIgnored && !isDotEnv) {
-        filesSkipped++;
+        recordSkip('gitignored');
         continue;
       }
 
@@ -724,14 +732,18 @@ export async function walkWorkspace(
   await runWithConcurrency(pendingFiles, 32, async (candidate) => {
     try {
       const stat = await fs.stat(candidate.absolutePath);
-      if (!stat.isFile() || stat.size > maxFileSizeBytes) {
-        filesSkipped++;
+      if (!stat.isFile()) {
+        recordSkip('not-a-file');
+        return;
+      }
+      if (stat.size > maxFileSizeBytes) {
+        recordSkip('too-large');
         return;
       }
 
       const buf = await fs.readFile(candidate.absolutePath);
       if (isBinaryBuffer(buf)) {
-        filesSkipped++;
+        recordSkip('binary');
         return;
       }
 
@@ -746,7 +758,7 @@ export async function walkWorkspace(
         })
       );
     } catch {
-      filesSkipped++;
+      recordSkip('not-found');
     }
   });
 
@@ -766,6 +778,7 @@ export async function walkWorkspace(
     files,
     workspace,
     filesSkipped,
+    skipReasons,
   };
 }
 

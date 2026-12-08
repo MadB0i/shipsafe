@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 import type * as vscode from 'vscode';
-import type { LaunchVerdict } from './sidebarTypes';
+export { getScoreVerdict } from '../scanner/coverage';
 
 /** Canonical Content-Security-Policy template for the ShipSafe sidebar Webview. */
 export const SIDEBAR_CSP_TEMPLATE =
@@ -26,24 +26,6 @@ export function generateNonce(): string {
  */
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char]);
-}
-
-/**
- * Map a 0–100 Launch Readiness Score to its Launch Verdict label and semantic tone.
- */
-export function getScoreVerdict(score: number): LaunchVerdict {
-  const normalized = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
-
-  if (normalized >= 100) {
-    return { label: 'READY TO SHIP', tone: 'safe' };
-  }
-  if (normalized >= 80) {
-    return { label: 'ALMOST READY', tone: 'medium' };
-  }
-  if (normalized >= 50) {
-    return { label: 'FIX BEFORE LAUNCH', tone: 'high' };
-  }
-  return { label: 'DO NOT SHIP', tone: 'critical' };
 }
 
 /**
@@ -1493,8 +1475,8 @@ const SIDEBAR_BODY = /* @shipsafe-html */ `
           />
         </svg>
       </div>
-      <h2 class="empty-title">All clear — Ready to ship</h2>
-      <p class="empty-copy">100% local scan · 0 issues detected</p>
+      <h2 class="empty-title" id="empty-safe-title">All clear — Ready to ship</h2>
+      <p class="empty-copy" id="empty-safe-copy">100% local scan · 0 issues detected</p>
     </section>
   </main>
 `;
@@ -1548,6 +1530,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
       var emptyIdleEl = byId('empty-idle');
       var emptyScanningEl = byId('empty-scanning');
       var emptySafeEl = byId('empty-safe');
+      var emptySafeTitleEl = byId('empty-safe-title');
+      var emptySafeCopyEl = byId('empty-safe-copy');
 
       var restoredUi = restoreUiState();
       var activeFilter = restoredUi.activeFilter;
@@ -1568,6 +1552,8 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           plan: 'free',
           licenseKeyMasked: undefined,
           filesScanned: 0,
+          filesSkipped: 0,
+          skipReasons: {},
           durationMs: 0,
           score: {
             score: 100,
@@ -1633,7 +1619,10 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         liveStatusEl.textContent = message;
       }
 
-      function getVerdict(score) {
+      function getVerdict(score, filesScanned) {
+        if (typeof filesScanned === 'number' && filesScanned <= 0) {
+          return { label: 'NOT ASSESSED', tone: 'neutral' };
+        }
         var clamped = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
         if (clamped >= 100) {
           return { label: 'READY TO SHIP', tone: 'safe' };
@@ -1645,6 +1634,33 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           return { label: 'FIX BEFORE LAUNCH', tone: 'high' };
         }
         return { label: 'DO NOT SHIP', tone: 'critical' };
+      }
+
+      function getIncompleteCoverageNote(state) {
+        var reasons = state && state.skipReasons && typeof state.skipReasons === 'object'
+          ? state.skipReasons
+          : null;
+        if (!reasons) {
+          return '';
+        }
+        var tooLarge = typeof reasons['too-large'] === 'number' && reasons['too-large'] > 0
+          ? Math.floor(reasons['too-large'])
+          : 0;
+        var unreadable = typeof reasons['not-found'] === 'number' && reasons['not-found'] > 0
+          ? Math.floor(reasons['not-found'])
+          : 0;
+        var total = tooLarge + unreadable;
+        if (total <= 0) {
+          return '';
+        }
+        var noun = total === 1 ? 'file' : 'files';
+        if (tooLarge > 0 && unreadable === 0) {
+          return tooLarge + ' ' + (tooLarge === 1 ? 'file' : 'files') + ' skipped (>500 KB)';
+        }
+        if (tooLarge > 0) {
+          return total + ' ' + noun + ' skipped (' + tooLarge + ' >500 KB)';
+        }
+        return total + ' ' + noun + ' skipped (unreadable)';
       }
 
       function setToneClass(el, tone) {
@@ -1843,9 +1859,44 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
         }
 
         if (state.status === 'ready' || (isScanning && (hasCompletedScan || hasFindings))) {
+          var count = Number.isFinite(state.filesScanned) ? state.filesScanned : 0;
+          var duration = Number.isFinite(state.durationMs) ? Math.max(0, Math.round(state.durationMs)) : 0;
+          var fileNoun = count === 1 ? 'file' : 'files';
+          var incompleteNote = getIncompleteCoverageNote(state);
+
+          if (count <= 0 && !hasFindings) {
+            setToneClass(heroCardEl, 'neutral');
+            if (gaugeProgressEl) {
+              gaugeProgressEl.setAttribute('stroke-dashoffset', GAUGE_ARC_LEN.toFixed(3));
+              gaugeProgressEl.setAttribute('stroke-opacity', '0');
+            }
+            if (gaugeScoreEl) {
+              gaugeScoreEl.textContent = '--';
+            }
+            if (verdictLabelEl) {
+              verdictLabelEl.textContent = 'NOT ASSESSED';
+            }
+            if (gaugeSvgEl) {
+              gaugeSvgEl.setAttribute('aria-label', 'Workspace not assessed: 0 eligible files scanned');
+            }
+            renderSeverityBar('idle', { all: 0, critical: 0, high: 0, medium: 0 });
+            if (heroMetaEl) {
+              var skippedCount = Number.isFinite(state.filesSkipped) ? Math.max(0, Math.floor(state.filesSkipped)) : 0;
+              var metaParts = ['0 eligible files scanned'];
+              if (incompleteNote) {
+                metaParts = ['0 files', incompleteNote];
+              } else if (skippedCount > 0) {
+                metaParts = ['0 files', skippedCount + ' excluded'];
+              }
+              metaParts.push(duration + 'ms', '0 bytes sent');
+              heroMetaEl.textContent = metaParts.join(' \u00b7 ');
+            }
+            return;
+          }
+
           var rawScore = state.score && typeof state.score.score === 'number' ? state.score.score : 0;
           var score = Math.max(0, Math.min(100, Math.round(rawScore)));
-          var verdict = getVerdict(score);
+          var verdict = getVerdict(score, count);
           var arcFraction = Math.max(0.08, score / 100);
           var dashOffset = GAUGE_ARC_LEN * (1 - arcFraction);
 
@@ -1873,10 +1924,9 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           }
 
           if (heroMetaEl) {
-            var count = Number.isFinite(state.filesScanned) ? state.filesScanned : 0;
-            var duration = Number.isFinite(state.durationMs) ? Math.max(0, Math.round(state.durationMs)) : 0;
-            var fileNoun = count === 1 ? 'file' : 'files';
-            heroMetaEl.textContent = count + ' ' + fileNoun + ' \u00b7 ' + duration + 'ms \u00b7 0 bytes sent';
+            heroMetaEl.textContent = incompleteNote
+              ? count + ' ' + fileNoun + ' \u00b7 ' + incompleteNote + ' \u00b7 ' + duration + 'ms \u00b7 0 bytes sent'
+              : count + ' ' + fileNoun + ' \u00b7 ' + duration + 'ms \u00b7 0 bytes sent';
           }
           return;
         }
@@ -2388,6 +2438,34 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
 
         if (emptySafeEl) {
           emptySafeEl.hidden = !(status === 'ready' && !hasFindings);
+          if (status === 'ready' && !hasFindings) {
+            var scannedCount = Number.isFinite(state.filesScanned) ? state.filesScanned : 0;
+            var incompleteCopyNote = getIncompleteCoverageNote(state);
+            if (scannedCount <= 0) {
+              if (emptySafeTitleEl) {
+                emptySafeTitleEl.textContent = 'Not assessed \u2014 0 eligible files scanned';
+              }
+              if (emptySafeCopyEl) {
+                emptySafeCopyEl.textContent = incompleteCopyNote
+                  ? incompleteCopyNote + ' \u00b7 review >500 KB limit or .gitignore'
+                  : 'No eligible source or config files found in scanned scope';
+              }
+            } else if (incompleteCopyNote) {
+              if (emptySafeTitleEl) {
+                emptySafeTitleEl.textContent = '0 issues found (incomplete coverage)';
+              }
+              if (emptySafeCopyEl) {
+                emptySafeCopyEl.textContent = incompleteCopyNote + ' \u00b7 0 bytes sent';
+              }
+            } else {
+              if (emptySafeTitleEl) {
+                emptySafeTitleEl.textContent = 'All clear \u2014 Ready to ship';
+              }
+              if (emptySafeCopyEl) {
+                emptySafeCopyEl.textContent = '100% local scan \u00b7 0 issues detected';
+              }
+            }
+          }
         }
 
         if (!hasFindings) {
@@ -2527,6 +2605,11 @@ const SIDEBAR_SCRIPT = /* @shipsafe-js */ String.raw`
           errorMessage: typeof payload.errorMessage === 'string' ? payload.errorMessage : undefined,
           workspaceName: typeof payload.workspaceName === 'string' ? payload.workspaceName : undefined,
           filesScanned: typeof payload.filesScanned === 'number' ? payload.filesScanned : 0,
+          filesSkipped: typeof payload.filesSkipped === 'number' ? payload.filesSkipped : 0,
+          skipReasons:
+            payload.skipReasons && typeof payload.skipReasons === 'object'
+              ? payload.skipReasons
+              : {},
           durationMs: typeof payload.durationMs === 'number' ? payload.durationMs : 0,
           scannedAt: typeof payload.scannedAt === 'string' ? payload.scannedAt : undefined,
           score: {
