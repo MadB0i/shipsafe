@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import * as fsSync from 'node:fs';
 import Module from 'node:module';
 
 export class MockPosition {
@@ -113,9 +114,21 @@ export class MockThemeColor {
 }
 
 export class MockMarkdownString {
-  isTrusted?: boolean;
+  isTrusted?: boolean | { readonly enabledCommands: readonly string[] };
   constructor(public value = '') {}
 }
+
+export class MockWorkspaceEdit {
+  readonly inserts: Array<{ uri: MockUri; position: MockPosition; text: string }> = [];
+  insert(uri: MockUri, position: MockPosition, text: string): void {
+    this.inserts.push({ uri, position, text });
+  }
+}
+
+export const MockEndOfLine = {
+  LF: 1,
+  CRLF: 2,
+} as const;
 
 export class MockHover {
   constructor(
@@ -379,6 +392,7 @@ export interface MockVscodeState {
   saveDialogTarget: MockUri | undefined;
   saveDialogCalls: unknown[];
   writtenFiles: Array<{ uri: MockUri; content: string }>;
+  appliedEdits: MockWorkspaceEdit[];
   openedDocuments: unknown[];
   shownDocuments: unknown[];
   shownEditors: MockTextEditor[];
@@ -414,6 +428,7 @@ const state: MockVscodeState = {
   saveDialogTarget: undefined,
   saveDialogCalls: [],
   writtenFiles: [],
+  appliedEdits: [],
   openedDocuments: [],
   shownDocuments: [],
   shownEditors: [],
@@ -449,6 +464,7 @@ export function resetMockVscode(): MockVscodeState {
   state.saveDialogTarget = undefined;
   state.saveDialogCalls.length = 0;
   state.writtenFiles.length = 0;
+  state.appliedEdits.length = 0;
   state.openedDocuments.length = 0;
   state.shownDocuments.length = 0;
   state.shownEditors.length = 0;
@@ -549,6 +565,8 @@ const mockVscodeModule = {
   ThemeColor: MockThemeColor,
   MarkdownString: MockMarkdownString,
   Hover: MockHover,
+  WorkspaceEdit: MockWorkspaceEdit,
+  EndOfLine: MockEndOfLine,
   Uri: MockUri,
   StatusBarAlignment: {
     Left: 1,
@@ -794,9 +812,40 @@ const mockVscodeModule = {
     async openTextDocument(target: unknown): Promise<unknown> {
       state.openedDocuments.push(target);
       if (target instanceof MockUri) {
-        return { uri: target, fileName: target.fsPath };
+        let lines = [''];
+        let text = '';
+        try {
+          text = fsSync.readFileSync(target.fsPath, 'utf8');
+          lines = text.split(/\r?\n/);
+        } catch {
+          // Non-existent file in pure unit mocks
+        }
+        const ext = path.extname(target.fsPath).toLowerCase();
+        const languageId =
+          ext === '.json' || ext === '.jsonc'
+            ? 'json'
+            : ext === '.py'
+              ? 'python'
+              : ext === '.html'
+                ? 'html'
+                : ext === '.sql'
+                  ? 'sql'
+                  : 'typescript';
+        return {
+          uri: target,
+          fileName: target.fsPath,
+          languageId,
+          eol: MockEndOfLine.LF,
+          lineCount: lines.length,
+          lineAt: (idx: number) => ({ text: lines[idx] ?? '' }),
+          save: async () => true,
+        };
       }
       return target;
+    },
+    async applyEdit(edit: MockWorkspaceEdit): Promise<boolean> {
+      state.appliedEdits.push(edit);
+      return true;
     },
     getWorkspaceFolder(uri: MockUri): MockWorkspaceFolder | undefined {
       const target = uri.fsPath.toLowerCase();

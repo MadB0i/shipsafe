@@ -161,6 +161,7 @@ demo-app/
 
 # Local audit notes
 AUDIT_REPORT.md
+SECURITY_REAUDIT.md
 
 # Packaged VSIX artifacts
 *.vsix

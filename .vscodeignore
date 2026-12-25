@@ -13,6 +13,7 @@ media/hud-*.png
 media/telemetry-loop.gif
 media/logo-mark.svg
 AUDIT_REPORT.md
+SECURITY_REAUDIT.md
 tsconfig*.json
 esbuild.mjs
 *.vsix

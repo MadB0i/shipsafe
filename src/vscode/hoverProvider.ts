@@ -3,6 +3,16 @@ import { redactSecrets } from '../prompts/fixPromptBuilder';
 import { COPY_FIX_PROMPT_COMMAND, IGNORE_FINDING_COMMAND, UNLOCK_PRO_COMMAND } from './codeActions';
 import type { DiagnosticsManager } from './diagnostics';
 
+function encodeCommandArgs(args: readonly unknown[]): string {
+  return encodeURIComponent(JSON.stringify(args))
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29');
+}
+
+function escapeMarkdownText(value: string): string {
+  return value.replace(/[\\[\]()\`]/g, '\\$&');
+}
+
 /**
  * Native VS Code hover tooltip surfacing rule ID, explanation, redacted context,
  * and direct command links (`Copy Redacted Fix` / `Ignore Line`) without forcing
@@ -27,16 +37,20 @@ export class ShipSafeHoverProvider implements vscode.HoverProvider {
     const proUnlocked = this.isPro();
     const isLockedPro = finding.tier === 'pro' && !proUnlocked;
     const severityLabel = finding.severity.toUpperCase();
-    const safeExplanation = redactSecrets(finding.explanation || finding.message);
+    const safeRuleId = escapeMarkdownText(finding.ruleId);
+    const safeTitle = escapeMarkdownText(finding.title);
+    const safeExplanation = escapeMarkdownText(
+      redactSecrets(finding.explanation || finding.message)
+    );
 
-    const encodedArgs = encodeURIComponent(JSON.stringify([finding.id]));
+    const encodedArgs = encodeCommandArgs([finding.id]);
     const fixCommand = isLockedPro
       ? `[Unlock Pro](command:${UNLOCK_PRO_COMMAND})`
       : `[Copy Redacted Fix](command:${COPY_FIX_PROMPT_COMMAND}?${encodedArgs})`;
     const ignoreCommand = `[Ignore Line](command:${IGNORE_FINDING_COMMAND}?${encodedArgs})`;
 
     const lines = [
-      `**ShipSafe \`[${finding.ruleId}]\`** — ${finding.title} (\`${severityLabel}\`)`,
+      `**ShipSafe \`[${safeRuleId}]\`** — ${safeTitle} (\`${severityLabel}\`)`,
       '',
       safeExplanation,
       '',
@@ -44,7 +58,13 @@ export class ShipSafeHoverProvider implements vscode.HoverProvider {
     ];
 
     const markdown = new vscode.MarkdownString(lines.join('\n'));
-    markdown.isTrusted = true;
+    markdown.isTrusted = {
+      enabledCommands: [
+        COPY_FIX_PROMPT_COMMAND,
+        IGNORE_FINDING_COMMAND,
+        UNLOCK_PRO_COMMAND,
+      ],
+    };
 
     const range = new vscode.Range(
       Math.max(0, finding.line - 1),

@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { installPreCommitHook } from './git/preCommitHook';
@@ -50,6 +51,12 @@ const DEACTIVATE_LICENSE_COMMAND = 'shipsafe.deactivateLicense';
 const INSTALL_PRE_COMMIT_HOOK_COMMAND = 'shipsafe.installPreCommitHook';
 const SAVE_DEBOUNCE_MS = 300;
 const MAX_OUTPUT_FINDINGS = 200;
+const VALID_RULE_ID_RE = /^SS-(?:SEC|CFG)-\d{3}$/;
+const NON_COMMENT_JSON_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.json',
+  '.jsonc',
+  '.ipynb',
+]);
 
 interface WorkspaceScanOptions {
   readonly notify: boolean;
@@ -127,6 +134,16 @@ function isPathInsideDirectory(targetPath: string, rootDir: string): boolean {
     ? normalizedRoot
     : `${normalizedRoot}${path.sep}`;
   return normalizedTarget.startsWith(rootWithSep);
+}
+
+function isRealPathInsideDirectory(targetPath: string, rootDir: string): boolean {
+  try {
+    const realTarget = fs.realpathSync(targetPath);
+    const realRoot = fs.realpathSync(rootDir);
+    return isPathInsideDirectory(realTarget, realRoot);
+  } catch {
+    return false;
+  }
 }
 
 function isUnsafeNavigationPath(filePath: string): boolean {
@@ -830,10 +847,37 @@ class ShipSafeExtensionController implements vscode.Disposable {
       return;
     }
 
-    const target = this.resolveTargetFinding(findingArg);
+    const target = this.resolveRegisteredFinding(findingArg);
     if (!target) {
       void vscode.window.showInformationMessage(
         'ShipSafe: Move cursor onto a flagged line to ignore it.'
+      );
+      return;
+    }
+
+    if (!VALID_RULE_ID_RE.test(target.ruleId)) {
+      this.logLine('Rejected ignoreFinding request with invalid ruleId.');
+      return;
+    }
+
+    if (isUnsafeNavigationPath(target.filePath)) {
+      this.logLine(`Rejected unsafe ignoreFinding target: ${target.filePath}`);
+      return;
+    }
+
+    const folders = getLocalWorkspaceFolders();
+    const insideWorkspace = folders.some((folder) =>
+      isRealPathInsideDirectory(target.filePath, folder.uri.fsPath)
+    );
+    if (!insideWorkspace) {
+      this.logLine(`Rejected out-of-workspace ignoreFinding target: ${target.filePath}`);
+      return;
+    }
+
+    const ext = path.extname(target.filePath).toLowerCase();
+    if (NON_COMMENT_JSON_EXTENSIONS.has(ext)) {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: Inline ignore comments are not supported in JSON/notebook files. Add the path to .shipsafeignore instead.'
       );
       return;
     }
@@ -846,11 +890,19 @@ class ShipSafeExtensionController implements vscode.Disposable {
       return;
     }
 
-    const uri = vscode.Uri.file(target.filePath);
+    const uri = vscode.Uri.file(fs.realpathSync(target.filePath));
     const document = await vscode.workspace.openTextDocument(uri);
+    const langId = (document.languageId ?? '').toLowerCase();
+    if (langId === 'json' || langId === 'jsonc') {
+      void vscode.window.showInformationMessage(
+        'ShipSafe: Inline ignore comments are not supported in JSON/notebook files. Add the path to .shipsafeignore instead.'
+      );
+      return;
+    }
+
     const lineIndex = Math.max(0, Math.min(document.lineCount - 1, target.line - 1));
     const lineObj = document.lineAt(lineIndex);
-    const comment = formatIgnoreComment(document.languageId ?? '', target.ruleId);
+    const comment = formatIgnoreComment(langId, target.ruleId);
 
     const edit = new vscode.WorkspaceEdit();
     if (lineObj.text.toLowerCase().includes('shipsafe-ignore')) {
@@ -1161,7 +1213,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
       title: 'ShipSafe Pro — Activate License Key',
       prompt: 'Enter your ShipSafe Pro license key',
       placeHolder: 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
-      password: false,
+      password: true,
       ignoreFocusOut: true,
       validateInput: (value) =>
         value.trim().length === 0 ? 'Enter a valid ShipSafe Pro license key.' : undefined,
@@ -1217,7 +1269,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
     }
 
     await this.promptUpgradeToPro(
-      'unlock all 21 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard'
+      'unlock all 24 security rules, AI fix prompts, Markdown reports, and the Git pre-commit guard'
     );
   }
 
@@ -1338,6 +1390,37 @@ class ShipSafeExtensionController implements vscode.Disposable {
       findings,
       score,
     };
+  }
+
+  private resolveRegisteredFinding(findingArg?: unknown): Finding | undefined {
+    const allFindings = this.diagnostics.getAllFindings();
+    if (typeof findingArg === 'string' && findingArg.length > 0) {
+      return allFindings.find((finding) => finding.id === findingArg);
+    }
+
+    if (isFindingLike(findingArg)) {
+      return allFindings.find((finding) => finding.id === findingArg.id);
+    }
+
+    const editor = vscode.window.activeTextEditor;
+    if (editor) {
+      const atCursor = this.diagnostics.findFindingAtPosition(
+        editor.document.uri,
+        editor.selection.active
+      );
+      if (atCursor) {
+        return atCursor;
+      }
+
+      const inActiveFile = this.diagnostics.getFindingsForUri(editor.document.uri);
+      if (inActiveFile.length > 0) {
+        return inActiveFile[0];
+      }
+
+      return undefined;
+    }
+
+    return allFindings[0];
   }
 
   private resolveTargetFinding(findingArg?: unknown): Finding | undefined {

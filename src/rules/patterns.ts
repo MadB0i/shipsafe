@@ -21,6 +21,37 @@ export const DB_URI_SCHEMES: readonly string[] = [
 export const DB_URI_SCHEMES_SOURCE =
   'postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|rediss?|amqps?|mssql|cockroachdb';
 
+/** Sensitive query parameter names redacted from database/broker connection URIs. */
+export const SENSITIVE_QUERY_PARAM_SOURCE =
+  'password|sslpassword|passwd|pwd|pass|secret|token|auth|key|apikey|api_key|access_token|client_secret';
+
+const URI_QUERY_SECRET_RE = new RegExp(
+  `([?&](?:${SENSITIVE_QUERY_PARAM_SOURCE})=)([^&#\\s'"\`<>\\)\\],;]+)`,
+  'gi'
+);
+
+/**
+ * Redact sensitive query parameter values (e.g., `?sslpassword=...`, `&token=...`)
+ * inside a URI substring while leaving non-sensitive params (e.g., `sslmode=require`) intact.
+ */
+export function redactUriQuerySecrets(uriSuffix: string): string {
+  const qIdx = uriSuffix.indexOf('?');
+  if (qIdx === -1) {
+    return uriSuffix;
+  }
+  const head = uriSuffix.slice(0, qIdx);
+  const queryAndRest = uriSuffix.slice(qIdx);
+  const hashIdx = queryAndRest.indexOf('#');
+  const queryPart = hashIdx === -1 ? queryAndRest : queryAndRest.slice(0, hashIdx);
+  const fragmentPart = hashIdx === -1 ? '' : queryAndRest.slice(hashIdx);
+  const scrubbed = queryPart.replace(
+    URI_QUERY_SECRET_RE,
+    (full: string, prefix: string, value: string) =>
+      value === '***REDACTED***' ? full : `${prefix}***REDACTED***`
+  );
+  return `${head}${scrubbed}${fragmentPart}`;
+}
+
 export const OPENAI_KEY_SOURCE =
   '(?<![A-Za-z0-9_-])(sk-(?:(?:proj|svcacct|admin)-([A-Za-z0-9_-]{12,})|(?!ant-|proj-|svcacct-|admin-|or-)([A-Za-z0-9]{20,})))(?![A-Za-z0-9_-])';
 

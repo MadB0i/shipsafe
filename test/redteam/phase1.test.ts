@@ -451,8 +451,17 @@ describe('Phase 1 Red-Team & Regression Suite', () => {
       {} as vscode.CancellationToken
     );
     assert.ok(hover);
-    const md = hover.contents as unknown as { value: string; isTrusted?: boolean };
-    assert.equal(md.isTrusted, true);
+    const md = hover.contents as unknown as {
+      value: string;
+      isTrusted?: boolean | { readonly enabledCommands: readonly string[] };
+    };
+    assert.deepEqual(md.isTrusted, {
+      enabledCommands: [
+        'shipsafe.copyFixPrompt',
+        'shipsafe.ignoreFinding',
+        'shipsafe.upgradeToPro',
+      ],
+    });
     assert.ok(md.value.includes('SS-SEC-001'));
     assert.ok(md.value.includes('command:shipsafe.copyFixPrompt'));
     assert.ok(md.value.includes('command:shipsafe.ignoreFinding'));

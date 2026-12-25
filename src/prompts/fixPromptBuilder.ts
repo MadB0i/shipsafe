@@ -1,6 +1,7 @@
 import {
   ANTHROPIC_KEY_SOURCE,
   AWS_KEY_SOURCE,
+  DB_URI_SCHEMES_SOURCE,
   DISCORD_BOT_TOKEN_SOURCE,
   GOOGLE_API_KEY_SOURCE,
   HUGGINGFACE_TOKEN_SOURCE,
@@ -10,6 +11,7 @@ import {
   SLACK_TOKEN_SOURCE,
   SLACK_WEBHOOK_SOURCE,
   STRIPE_REDACT_SOURCE,
+  redactUriQuerySecrets,
   scanDbUris,
 } from '../rules/patterns';
 import { getRuleById } from '../rules';
@@ -94,25 +96,41 @@ const SAFE_KV_VALUE_RE =
 const PEM_BEGIN_MARKER_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g;
 const PEM_BASE64_LINE_RE = /^[A-Za-z0-9+/=_\-\\]{12,}$/;
 
+const DB_URI_QUERY_SCAN_RE = new RegExp(
+  `(?:${DB_URI_SCHEMES_SOURCE}):\\/\\/[^\\s'"\`<>\\)\\],;]*\\?[^\\s'"\`<>\\)\\],;]*`,
+  'gi'
+);
+
 function redactDbUrisInText(text: string): string {
-  const matches = scanDbUris(text);
-  if (matches.length === 0) {
-    return text;
-  }
-  let out = '';
-  let cursor = 0;
-  for (const m of matches) {
-    if (m.password === '***REDACTED***') {
-      continue;
+  let result = text;
+  const matches = scanDbUris(result);
+  if (matches.length > 0) {
+    let out = '';
+    let cursor = 0;
+    for (const m of matches) {
+      if (m.password !== '***REDACTED***') {
+        out += result.slice(cursor, m.passwordStartIndex);
+        out += '***REDACTED***';
+        cursor = m.passwordEndIndex;
+      }
+      const scrubbedSuffix = redactUriQuerySecrets(result.slice(m.passwordEndIndex, m.endIndex));
+      if (scrubbedSuffix !== result.slice(m.passwordEndIndex, m.endIndex)) {
+        out += result.slice(cursor, m.passwordEndIndex);
+        out += scrubbedSuffix;
+        cursor = m.endIndex;
+      }
     }
-    out += text.slice(cursor, m.passwordStartIndex);
-    out += '***REDACTED***';
-    cursor = m.passwordEndIndex;
+    if (cursor > 0) {
+      result = out + result.slice(cursor);
+    }
   }
-  if (cursor === 0) {
-    return text;
+
+  // Also scrub sensitive query-string secrets on passwordless DB URIs (no user:pass@)
+  if (result.includes('://') && result.includes('?')) {
+    result = result.replace(DB_URI_QUERY_SCAN_RE, (uri: string) => redactUriQuerySecrets(uri));
   }
-  return out + text.slice(cursor);
+
+  return result;
 }
 
 /**

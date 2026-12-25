@@ -712,7 +712,7 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
       false
     );
 
-    // Activate Pro -> installPreCommitHook creates .git/hooks/pre-commit and inputBox uses password: false
+    // Activate Pro -> installPreCommitHook creates .git/hooks/pre-commit and inputBox masks key (password: true)
     state.inputBoxValue = 'HOOK-1111-2222-PRO9';
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
@@ -731,7 +731,7 @@ describe('extension activate, commands, debounced save, and deactivate', () => {
     }
 
     const lastInputOptions = state.inputBoxCalls.at(-1) as { password?: boolean } | undefined;
-    assert.equal(lastInputOptions?.password, false);
+    assert.equal(lastInputOptions?.password, true);
 
     await hookCmd();
     assert.equal(

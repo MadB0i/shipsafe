@@ -88,8 +88,14 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+const MAX_MESSAGE_STRING_LENGTH = 1024;
+
 function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_MESSAGE_STRING_LENGTH
+  );
 }
 
 /**
