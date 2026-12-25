@@ -9,24 +9,38 @@ import {
   shouldSkipSecretRule,
   sortRuleMatches,
 } from './helpers';
+import {
+  ANTHROPIC_KEY_SOURCE,
+  AWS_KEY_SOURCE,
+  AWS_SECRET_KEY_ASSIGN_SOURCE,
+  DISCORD_BOT_TOKEN_SOURCE,
+  DISCORD_WEBHOOK_SOURCE,
+  GITHUB_PAT_SOURCE,
+  GOOGLE_API_KEY_SOURCE,
+  HUGGINGFACE_TOKEN_SOURCE,
+  JWT_SOURCE,
+  OPENAI_KEY_SOURCE,
+  PLATFORM_TOKEN_SPECS,
+  SLACK_TOKEN_SOURCE,
+  SLACK_WEBHOOK_SOURCE,
+  STRIPE_KEY_SOURCE,
+  SUPABASE_OPAQUE_SOURCE,
+  scanDbUris,
+} from './patterns';
 
-const OPENAI_KEY_RE =
-  /(?<![A-Za-z0-9_-])(sk-(?:(?:proj|svcacct|admin)-([A-Za-z0-9_-]{12,})|(?!ant-|proj-|svcacct-|admin-|or-)([A-Za-z0-9]{20,})))(?![A-Za-z0-9_-])/g;
+const OPENAI_KEY_RE = new RegExp(OPENAI_KEY_SOURCE, 'g');
 
-const ANTHROPIC_KEY_RE =
-  /(?<![A-Za-z0-9_-])(sk-ant-(?:api\d{2}-)?([A-Za-z0-9_-]{12,}))(?![A-Za-z0-9_-])/g;
+const ANTHROPIC_KEY_RE = new RegExp(ANTHROPIC_KEY_SOURCE, 'g');
 
-const STRIPE_KEY_RE =
-  /(?<![A-Za-z0-9_])((?:sk|rk)_live_([A-Za-z0-9]{12,}))(?![A-Za-z0-9_])/g;
+const STRIPE_KEY_RE = new RegExp(STRIPE_KEY_SOURCE, 'g');
 
-const AWS_KEY_RE =
-  /(?<![A-Za-z0-9_])(AKIA([0-9A-Z]{16}))(?![A-Za-z0-9_])/g;
+const AWS_KEY_RE = new RegExp(AWS_KEY_SOURCE, 'g');
 
-const JWT_RE =
-  /(?<![A-Za-z0-9_-])((eyJ[A-Za-z0-9_-]{6,})\.(eyJ[A-Za-z0-9_-]{6,})\.([A-Za-z0-9_-]{6,}))(?![A-Za-z0-9_-])/g;
+const AWS_SECRET_KEY_RE = new RegExp(AWS_SECRET_KEY_ASSIGN_SOURCE, 'g');
 
-const SUPABASE_OPAQUE_RE =
-  /(?<![A-Za-z0-9_-])((?:sb_secret_|sbp_)([A-Za-z0-9_-]{16,}))(?![A-Za-z0-9_-])/g;
+const JWT_RE = new RegExp(JWT_SOURCE, 'g');
+
+const SUPABASE_OPAQUE_RE = new RegExp(SUPABASE_OPAQUE_SOURCE, 'g');
 
 const SUPABASE_ENV_ASSIGN_RE =
   /^\s*(?:export\s+)?(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET)\s*=\s*(.+?)\s*$/;
@@ -34,19 +48,13 @@ const SUPABASE_ENV_ASSIGN_RE =
 const SUPABASE_CODE_LITERAL_RE =
   /(?<![A-Za-z0-9_])(?:['"]?(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET)['"]?\s*(?::|=(?!=)|\|\||\?\?)|process\.env\[['"]SUPABASE_(?:SERVICE_ROLE_KEY|JWT_SECRET)['"]\]\s*(?:=(?!=)|\|\||\?\?))\s*(['"`])([^'"`\r\n]{8,})\1/g;
 
-const GOOGLE_API_KEY_RE =
-  /(?<![A-Za-z0-9_-])(AIza([0-9A-Za-z_-]{35}))(?![A-Za-z0-9_-])/g;
+const GOOGLE_API_KEY_RE = new RegExp(GOOGLE_API_KEY_SOURCE, 'g');
 
-const HUGGINGFACE_TOKEN_RE =
-  /(?<![A-Za-z0-9_-])(hf_([A-Za-z0-9]{18,}))(?![A-Za-z0-9_-])/g;
+const HUGGINGFACE_TOKEN_RE = new RegExp(HUGGINGFACE_TOKEN_SOURCE, 'g');
 
-const GITHUB_PAT_RE =
-  /(?<![A-Za-z0-9_-])(?:(gh[pousr]_([A-Za-z0-9]{20,}))|(github_pat_([A-Za-z0-9_]{20,})))(?![A-Za-z0-9_-])/g;
+const GITHUB_PAT_RE = new RegExp(GITHUB_PAT_SOURCE, 'g');
 
-const DB_URI_RE =
-  /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/([^:\s/'"`<>]+):([^\s/'"`]+)@([^@\s'"`<>\)\],;]+))/gi;
-
-const MAX_PEM_BLOCK_BODY_CHARS = 16 * 1024;
+const MAX_PEM_BLOCK_BODY_CHARS = 64 * 1024;
 
 const PEM_BEGIN_RE =
   /-----BEGIN ((?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY)-----/g;
@@ -54,17 +62,13 @@ const PEM_BEGIN_RE =
 const PEM_TRUNCATED_RE =
   /-----BEGIN (?:(?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY)-----([^\r\n]*(?:\r?\n[^\r\n]+){0,3})/g;
 
-const SLACK_TOKEN_RE =
-  /(?<![A-Za-z0-9_-])(xox[baprs]-([A-Za-z0-9-]{10,}))(?![A-Za-z0-9_-])/g;
+const SLACK_TOKEN_RE = new RegExp(SLACK_TOKEN_SOURCE, 'g');
 
-const SLACK_WEBHOOK_RE =
-  /https:\/\/hooks\.slack\.com\/services\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)/gi;
+const SLACK_WEBHOOK_RE = new RegExp(SLACK_WEBHOOK_SOURCE, 'gi');
 
-const DISCORD_WEBHOOK_RE =
-  /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{8,22})\/([A-Za-z0-9_-]{16,})/gi;
+const DISCORD_WEBHOOK_RE = new RegExp(DISCORD_WEBHOOK_SOURCE, 'gi');
 
-const DISCORD_BOT_TOKEN_RE =
-  /(?<![A-Za-z0-9_-])([MNO][A-Za-z0-9_-]{22,28})\.([A-Za-z0-9_-]{6})\.([A-Za-z0-9_-]{25,45})(?![A-Za-z0-9_-])/g;
+const DISCORD_BOT_TOKEN_RE = new RegExp(DISCORD_BOT_TOKEN_SOURCE, 'g');
 
 function decodeBase64Url(segment: string): string | null {
   try {
@@ -532,6 +536,7 @@ export const googleApiKeyRule: Rule = {
 
       matches.push({
         ...loc,
+        ...(contextKind === 'firebase-client' ? { severity: 'info' as const } : {}),
         message: explanation,
         explanation,
         fixPromptTemplate,
@@ -583,35 +588,29 @@ export const databaseUriRule: Rule = {
   category: 'secrets',
   tier: 'free',
   explanation:
-    'Embedding database credentials directly inside a connection URI (`postgres://`, `mongodb+srv://`, `mysql://`) risks full data exfiltration or destruction if the code or bundle is exposed.',
+    'Embedding database or broker credentials directly inside a connection URI (`postgres://`, `mongodb+srv://`, `mysql://`, `redis://`, `amqps://`, `mssql://`, `cockroachdb://`) risks full data exfiltration or destruction if the code or bundle is exposed.',
   fixPromptTemplate:
-    'Replace the hardcoded database connection string with `process.env.DATABASE_URL`, keep `.env` out of version control, and rotate the database password immediately.',
+    'Replace the hardcoded connection string with `process.env.DATABASE_URL` (or `REDIS_URL` / `AMQP_URL`), keep `.env` out of version control, and rotate the password immediately.',
   evaluate(ctx: RuleContext): RuleMatch[] {
     if (shouldSkipSecretRule(ctx.file)) {
       return [];
     }
 
     const matches: RuleMatch[] = [];
-    for (const m of matchAllSafe(ctx.file.content, DB_URI_RE)) {
-      const fullUri = m[1];
-      const username = m[2];
-      const password = m[3];
-      const hostAndPath = m[4];
-      const host = hostAndPath.split(/[/:?]/)[0] ?? '';
-
+    for (const uri of scanDbUris(ctx.file.content)) {
       if (
-        isPlaceholderSecret(username) ||
-        isPlaceholderSecret(password) ||
-        /<[A-Za-z0-9_ .-]+>|\$\{[^}]+\}|\{\{[^}]+\}\}/.test(host) ||
-        isDocDbPasswordOnSafeHost(password, host)
+        isPlaceholderSecret(uri.username) ||
+        isPlaceholderSecret(uri.password) ||
+        /<[A-Za-z0-9_ .-]+>|\$\{[^}]+\}|\{\{[^}]+\}\}/.test(uri.host) ||
+        isDocDbPasswordOnSafeHost(uri.password, uri.host)
       ) {
         continue;
       }
 
-      const loc = offsetRangeToLocation(ctx.file, m.index, m.index + fullUri.length);
+      const loc = offsetRangeToLocation(ctx.file, uri.startIndex, uri.endIndex);
       matches.push({
         ...loc,
-        secretMatches: [fullUri, password],
+        secretMatches: [uri.fullUri, uri.password],
       });
     }
     return matches;
@@ -817,7 +816,168 @@ export const huggingFaceTokenRule: Rule = {
   },
 };
 
-/** All ShipSafe secret & credential detection rules (`SS-SEC-001`..`SS-SEC-011`). */
+/** SS-SEC-012: Hardcoded AWS Secret Access Key */
+export const awsSecretAccessKeyRule: Rule = {
+  id: 'SS-SEC-012',
+  title: 'Hardcoded AWS Secret Access Key',
+  severity: 'critical',
+  category: 'secrets',
+  tier: 'free',
+  explanation:
+    'Hardcoding an AWS Secret Access Key (`AWS_SECRET_ACCESS_KEY` / `secretAccessKey`) grants full programmatic access to your AWS resources and billing account.',
+  fixPromptTemplate:
+    'Remove the hardcoded AWS Secret Access Key, load credentials from IAM roles or server-side `process.env.AWS_SECRET_ACCESS_KEY`, and deactivate/rotate the key in AWS IAM immediately.',
+  evaluate(ctx: RuleContext): RuleMatch[] {
+    if (shouldSkipSecretRule(ctx.file)) {
+      return [];
+    }
+
+    const masked = getCommentMaskedContent(ctx.file);
+    const matches: RuleMatch[] = [];
+    for (const m of matchAllSafe(masked, AWS_SECRET_KEY_RE)) {
+      const value = m[3] ?? m[4];
+      if (
+        !value ||
+        value === 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' ||
+        isPlaceholderSecret(value)
+      ) {
+        continue;
+      }
+      const loc = offsetRangeToLocation(ctx.file, m.index, m.index + m[0].length);
+      matches.push({
+        ...loc,
+        secretMatches: [value],
+      });
+    }
+    return matches;
+  },
+};
+
+const COMPILED_PLATFORM_TOKEN_SPECS = PLATFORM_TOKEN_SPECS.map((spec) => ({
+  ...spec,
+  regex: new RegExp(spec.source, 'g'),
+}));
+
+/** SS-SEC-013: Hardcoded AI / SaaS Platform API Key */
+export const platformTokenRule: Rule = {
+  id: 'SS-SEC-013',
+  title: 'Hardcoded AI or Platform API Key',
+  severity: 'critical',
+  category: 'secrets',
+  tier: 'free',
+  explanation:
+    'Hardcoding a third-party webhook secret, AI provider key, email key, or package registry token exposes billing quota, private infrastructure, or supply-chain publish access.',
+  fixPromptTemplate:
+    'Remove the hardcoded token, load it from a server-side environment variable, ensure `.env` is ignored by Git, and rotate the exposed credential immediately.',
+  evaluate(ctx: RuleContext): RuleMatch[] {
+    if (shouldSkipSecretRule(ctx.file)) {
+      return [];
+    }
+
+    const matches: RuleMatch[] = [];
+    for (const spec of COMPILED_PLATFORM_TOKEN_SPECS) {
+      for (const m of matchAllSafe(ctx.file.content, spec.regex)) {
+        const token = m[1];
+        const body = m[2] ?? token;
+        if (!token || isPlaceholderSecret(body) || isPlaceholderSecret(token)) {
+          continue;
+        }
+        const loc = offsetRangeToLocation(ctx.file, m.index, m.index + token.length);
+        matches.push({
+          ...loc,
+          title: `Hardcoded ${spec.label}`,
+          message: `Hardcoded ${spec.label} (${spec.prefix}...) detected in source code.`,
+          explanation: `Committing a ${spec.label} exposes account access, billing quota, or privileged webhooks/deployments.`,
+          fixPromptTemplate: `Remove the hardcoded ${spec.label}, load it via \`${spec.envHint}\` on the server only, ensure \`.env\` is gitignored, and rotate the exposed token.`,
+          secretMatches: [token],
+        });
+      }
+    }
+    return sortRuleMatches(matches);
+  },
+};
+
+const MCP_CONFIG_FILE_RE = /(?:^|\/)(?:\.cursor\/mcp\.json|\.vscode\/mcp\.json|mcp\.json|claude_desktop_config\.json)$/i;
+const MCP_SECRET_KEY_RE = /(?:API_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|AUTH|CREDENTIAL|DATABASE_URL|CONN)/i;
+const MCP_ENV_REF_RE = /^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|\{\{[^}]+\}\})$/;
+
+/** SS-SEC-014: Hardcoded Secret in MCP Configuration */
+export const mcpConfigSecretRule: Rule = {
+  id: 'SS-SEC-014',
+  title: 'Hardcoded Secret in MCP Configuration',
+  severity: 'critical',
+  category: 'secrets',
+  tier: 'free',
+  explanation:
+    'Hardcoding API keys or tokens inside `.cursor/mcp.json` or `mcp.json` `env` blocks exposes credentials whenever editor configuration files are committed or shared.',
+  fixPromptTemplate:
+    'Replace hardcoded MCP `env` values with environment variable interpolation (e.g., `"${env:API_KEY}"`), ensure personal MCP config files are gitignored, and rotate any exposed key.',
+  evaluate(ctx: RuleContext): RuleMatch[] {
+    if (!MCP_CONFIG_FILE_RE.test(ctx.file.relativePath)) {
+      return [];
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(ctx.file.content);
+    } catch {
+      return [];
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return [];
+    }
+
+    const servers = (parsed as Record<string, unknown>).mcpServers ?? (parsed as Record<string, unknown>).servers;
+    if (!servers || typeof servers !== 'object' || Array.isArray(servers)) {
+      return [];
+    }
+
+    const matches: RuleMatch[] = [];
+    for (const [serverName, serverConfig] of Object.entries(servers as Record<string, unknown>)) {
+      if (!serverConfig || typeof serverConfig !== 'object' || Array.isArray(serverConfig)) {
+        continue;
+      }
+      const envObj = (serverConfig as Record<string, unknown>).env;
+      if (!envObj || typeof envObj !== 'object' || Array.isArray(envObj)) {
+        continue;
+      }
+      for (const [envKey, envVal] of Object.entries(envObj as Record<string, unknown>)) {
+        if (typeof envVal !== 'string') {
+          continue;
+        }
+        const trimmed = envVal.trim();
+        if (
+          trimmed.length < 12 ||
+          !MCP_SECRET_KEY_RE.test(envKey) ||
+          MCP_ENV_REF_RE.test(trimmed) ||
+          isPlaceholderSecret(trimmed)
+        ) {
+          continue;
+        }
+        const keyNeedle = JSON.stringify(envKey);
+        const valNeedle = JSON.stringify(envVal);
+        let offset = ctx.file.content.indexOf(`${keyNeedle}`);
+        const valOffset = offset !== -1 ? ctx.file.content.indexOf(valNeedle, offset) : ctx.file.content.indexOf(valNeedle);
+        const targetOffset = valOffset !== -1 ? valOffset : Math.max(0, offset);
+        const loc = offsetRangeToLocation(
+          ctx.file,
+          targetOffset,
+          targetOffset + Math.max(1, valNeedle.length)
+        );
+        matches.push({
+          ...loc,
+          message: `Hardcoded credential for "${envKey}" inside MCP server "${serverName}".`,
+          secretMatches: [trimmed],
+        });
+      }
+    }
+
+    return sortRuleMatches(matches);
+  },
+};
+
+/** All ShipSafe secret & credential detection rules (`SS-SEC-001`..`SS-SEC-014`). */
 export const SECRET_RULES: readonly Rule[] = [
   openaiApiKeyRule,
   anthropicApiKeyRule,
@@ -830,4 +990,7 @@ export const SECRET_RULES: readonly Rule[] = [
   privateKeyBlockRule,
   slackDiscordTokenRule,
   huggingFaceTokenRule,
+  awsSecretAccessKeyRule,
+  platformTokenRule,
+  mcpConfigSecretRule,
 ];

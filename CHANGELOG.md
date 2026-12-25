@@ -2,6 +2,26 @@
 
 All notable changes to **ShipSafe** will be documented in this file.
 
+## [0.3.0] - 2026-12-25
+
+### Added
+- **3 New High-Precision Secret Rules (24 total: 14 secrets, 10 misconfigs):**
+  - `SS-SEC-012`: Hardcoded AWS Secret Access Key (`AWS_SECRET_ACCESS_KEY` / `secretAccessKey`).
+  - `SS-SEC-013`: Hardcoded AI / Platform API Keys (`whsec_`, `re_`, `r8_`, `gsk_`, `sk-or-v1-`, `vca_`/`vcp_`/`vercel_`, `SG.`, `npm_`).
+  - `SS-SEC-014`: Hardcoded Secrets in MCP Configs (`.cursor/mcp.json`, `mcp.json`, `.vscode/mcp.json`, `claude_desktop_config.json`).
+- **Suppression & Ignore Workflow:** Added `.shipsafeignore` (root + nested), `shipsafe.ignorePaths` setting, inline `shipsafe-ignore` / `shipsafe-ignore-next-line` comments (optionally rule-scoped), and `ignoredCount` transparency across sidebar, Status Bar tooltip, and reports.
+- **Native VS Code Editor UX:** Added `ShipSafeHoverProvider` (with `Copy Redacted Fix` and `Ignore Line` links), `Ignore finding on this line` Quick Fix (`Ctrl+.`), `shipsafe.ignoreFinding` command, `shipsafe.maxFileSizeKb` setting, `view/title` Codicon toolbar actions, and `editor/context` menu entries.
+- **Notebook Chunk Parsing:** Parses `.ipynb` JSON so secrets split across `source[]`, `outputs[].text[]`, `traceback[]`, and `outputs[].data[]` arrays are joined before scanning.
+- **Lifecycle & Licensing Reliability:** Added `onDidDeleteFiles` / `onDidRenameFiles` diagnostic sync, stale-retention when a saved file crosses `maxFileSizeKb`, collision-free multi-root `Finding.id`, and proactive `LicenseService.needsRevalidation()` / `validateStoredLicense()` refresh after the 7-day offline cache.
+- **Flat 2-Color Geometric Brand System:** Replaced Marketplace icon with a crisp flat 2-color `256x256` PNG (`media/icon.png` + vector source `media/logo-mark.svg`) and replaced `media/shipsafe-icon.svg` with a solid `evenodd` `currentColor` monochrome glyph.
+
+### Changed
+- **Zero-Leak Redaction & Canonical Patterns (`src/rules/patterns.ts`):** Replaced the 16 KB PEM cap with an unbounded linear block scanner (handling unterminated blocks and base64url lines), added generic secret key-value redaction (`secretAccessKey`, `client_secret`, `password`, etc.), fixed Stripe `_` suffix boundaries, synced DB/broker URI schemes (`postgres`, `mysql`, `mongodb`, `redis`, `rediss`, `amqp`, `amqps`, `mssql`, `cockroachdb`) with `/` and `@` password support, stripped webhook query strings, tightened `Bearer` detection, scrubbed `extraContext`, and handled multiline concatenated DB URIs.
+- **False-Positive Reduction:** Demoted `firebase-client` context matches on `SS-SEC-006` to `info` (`0` score penalty, `DiagnosticSeverity.Information`); skipped `.env.example`/`.sample`/`.template`/`.dist` in secret rules; excluded non-secret suffixes (`_URL`, `_EMAIL`, `_HOST`, etc.) from `SS-CFG-002` while adding `EXPO_PUBLIC_`, `PUBLIC_`, and `NUXT_PUBLIC_`; skipped object/class method definitions in `SS-CFG-007`; widened `.env` detection (`prod.env`, `.env_local`, `.env.production.local`).
+- **Pre-Commit Guard Parity:** Generated `.git/hooks/pre-commit` rules from canonical `src/rules/patterns.ts` (covering `SS-SEC-001..013`, `SS-CFG-001`, inline ignore, and `/[/:?#]/` host split) with a loud stderr warning when `node` is missing from `PATH`.
+- **Native Anti-Slop Sidebar UI:** Rewrote `src/vscode/webviewHtml.ts` (2,923 → 1,411 lines; 94 KB → 49 KB) with zero hardcoded hex/rgba colors, zero gradients/shadows/blur/animations/emojis, full Dark / Light / High Contrast parity via `--vscode-*` tokens, wrapping titles (zero truncation), compact 1-line summary header, and monochrome Codicon-matched inline SVGs.
+- **VSIX Diet, Docs & Hygiene:** Excluded README screenshots and dev/demo assets from `.vscodeignore` (`422 KB → <100 KB`), removed `"Other"` category and buzzword copy, removed Google Fonts from `docs/visualizer.html`, updated `docs/` and `docs/og-preview.png` to `24 RULES`, removed stale `demo-fixture/`, and added `AUDIT_REPORT.md` to `.gitignore`.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
@@ -9,28 +29,10 @@ All notable changes to **ShipSafe** will be documented in this file.
 - **Paired Regression Suite & Redaction Coverage:** Expanded automated suite to 89 tests across 30 suites covering `SS-SEC-011`, paired `SS-SEC-006` context classification, `NOT ASSESSED` / `>500 KB` incomplete-coverage states, and whole-secret redaction with preserved non-secret code.
 
 ### Changed
-- **Context-Aware `SS-SEC-006` (`AIza` Keys):** Retains `AIza` detection across files while branching diagnostics and `Copy Fix` prompts across Firebase client config (verify API restrictions, Security Rules, and App Check), Gemini / server credentials (server env storage, separate keys per service, rotation), and ambiguous keys (review needed).
-- **Scan Coverage Semantics:** Tracks per-reason file skips (`too-large`, etc.) while keeping the `500 KB` per-file guardrail. Scans with `0` eligible files report an explicit **`NOT ASSESSED`** verdict across the Status Bar, Sidebar HUD, master prompt, and `SHIPSAFE-REPORT.md`, while partial scans surface incomplete-coverage indicators (`1 file skipped (>500 KB)`).
-- **Documentation Clarity:** Added explicit clipboard vs. AI-client editor access boundary note to `README.md`.
+- **Context-Aware `SS-SEC-006` (`AIza` Keys):** Retains `AIza` detection across files while branching diagnostics and `Copy Fix` prompts across Firebase client config, Gemini / server credentials, and ambiguous keys.
+- **Scan Coverage Semantics:** Tracks per-reason file skips (`too-large`, etc.) while keeping the `500 KB` per-file guardrail and explicit `NOT ASSESSED` verdicts.
 
 ## [0.1.0] - 2026-11-29
 
 ### Added
-- **20 Local-First Security Rules**:
-  - 10 secret & credential detection rules (`SS-SEC-001` through `SS-SEC-010`) covering OpenAI, Anthropic, Stripe live keys, AWS Access Key IDs, Supabase `service_role`/JWT secrets, Google/Gemini/Firebase API keys, GitHub PATs, database URIs with embedded passwords, PEM private keys, and Slack/Discord tokens & webhooks.
-  - 10 security misconfiguration rules (`SS-CFG-001` through `SS-CFG-010`) covering unignored `.env` files, client-bundled `NEXT_PUBLIC_`/`VITE_` secrets, wide-open Firebase rules, Supabase RLS misconfigurations, dangerous CORS wildcard configs, dynamic unsanitized XSS sinks, `eval()`/`new Function()`, command injection in `exec`/`execSync`, weak/hardcoded JWT secrets, and disabled TLS verification.
-- **Launch Readiness HUD Sidebar**:
-  - 0–100 Launch Readiness Score gauge with severity breakdown (`critical`, `high`, `medium`), filterable findings grouped by severity, and click-to-jump editor navigation.
-  - Live Status Bar score indicator and automatic debounced scan-on-save (`shipsafe.scanOnSave`).
-- **Diagnostics & Quick Fixes**:
-  - Native VS Code squiggles in the **Problems** panel with `ShipSafe: Copy AI Fix Prompt` Code Action (`Ctrl+.` / `Cmd+.`) and automatic secret redaction (`***REDACTED***`).
-- **Master AI Fix Prompt (Pro)**:
-  - `ShipSafe: Copy All AI Fix Prompts` generates a single prioritized, secret-redacted remediation prompt across all workspace findings.
-- **Markdown Security Report (Pro)**:
-  - `ShipSafe: Export Markdown Security Report` creates a client-ready, redacted `SHIPSAFE-REPORT.md` audit summary.
-- **Pro Licensing via `SecretStorage`**:
-  - `$19 One-Time` Pro license activation, validation, and deactivation backed by VS Code `SecretStorage` (`shipsafe.activateLicense`, `shipsafe.deactivateLicense`, `shipsafe.upgradeToPro`).
-- **Git Pre-Commit Security Guard (Pro)**:
-  - `ShipSafe: Install Pre-Commit Security Guard (Pro)` installs a zero-dependency local `.git/hooks/pre-commit` hook that blocks staged secrets and active `.env` files before commit.
-- **Marketplace Packaging**:
-  - Added `scripts/generateIcon.mjs` generating `media/icon.png` (`128x128` RGBA PNG), `.vscodeignore`, `README.md`, and VS Code Marketplace / Open VSX metadata in `package.json`.
+- Initial release with 20 local-first security rules (`SS-SEC-001`..`010`, `SS-CFG-001`..`010`), inline diagnostics, Quick Fix copy prompt, Markdown report export (Pro), Git pre-commit guard (Pro), and Dodo Payments licensing via `SecretStorage`.

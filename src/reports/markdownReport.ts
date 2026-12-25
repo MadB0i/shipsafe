@@ -118,7 +118,11 @@ export function buildMarkdownReport(scanResult: ScanResult): string {
     `| Critical Findings | ${score.criticalCount} |`,
     `| High Findings | ${score.highCount} |`,
     `| Medium Findings | ${score.mediumCount} |`,
+    ...(score.infoCount ? [`| Informational Findings | ${score.infoCount} |`] : []),
     `| Files Scanned | ${safeFilesScanned} |`,
+    ...(scanResult.ignoredCount
+      ? [`| Suppressed (Inline Ignore) | ${scanResult.ignoredCount} |`]
+      : []),
     ...(isUnassessed
       ? [`| Coverage | ${escapeTableCell(unassessedCoverage)} |`]
       : incompleteCoverage

@@ -113,7 +113,15 @@ export class MockThemeColor {
 }
 
 export class MockMarkdownString {
+  isTrusted?: boolean;
   constructor(public value = '') {}
+}
+
+export class MockHover {
+  constructor(
+    public readonly contents: MockMarkdownString | string,
+    public readonly range?: MockRange
+  ) {}
 }
 
 export class MockUri {
@@ -540,6 +548,7 @@ const mockVscodeModule = {
   CodeAction: MockCodeAction,
   ThemeColor: MockThemeColor,
   MarkdownString: MockMarkdownString,
+  Hover: MockHover,
   Uri: MockUri,
   StatusBarAlignment: {
     Left: 1,

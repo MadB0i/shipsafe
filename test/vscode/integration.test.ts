@@ -297,11 +297,13 @@ describe('ShipSafeCodeActionProvider', () => {
       {} as vscode.CancellationToken
     );
 
-    assert.equal(actions.length, 1);
+    assert.equal(actions.length, 2);
     assert.equal(actions[0].title, 'ShipSafe: Copy AI Fix Prompt');
     assert.equal(actions[0].isPreferred, true);
     assert.equal(actions[0].command?.command, 'shipsafe.copyFixPrompt');
     assert.deepEqual(actions[0].command?.arguments, [finding]);
+    assert.equal(actions[1].title, 'ShipSafe: Ignore finding on this line');
+    assert.equal(actions[1].command?.command, 'shipsafe.ignoreFinding');
 
     manager.dispose();
   });
@@ -350,9 +352,10 @@ describe('ShipSafeCodeActionProvider', () => {
       },
       {} as vscode.CancellationToken
     );
-    assert.equal(freeActions.length, 1);
+    assert.equal(freeActions.length, 2);
     assert.equal(freeActions[0].title, 'ShipSafe: Copy AI Fix Prompt');
     assert.equal(freeActions[0].command?.command, 'shipsafe.copyFixPrompt');
+    assert.equal(freeActions[1].command?.command, 'shipsafe.ignoreFinding');
 
     const lockedProActions = provider.provideCodeActions(
       { uri: uriA } as unknown as vscode.TextDocument,
@@ -364,9 +367,10 @@ describe('ShipSafeCodeActionProvider', () => {
       },
       {} as vscode.CancellationToken
     );
-    assert.equal(lockedProActions.length, 1);
+    assert.equal(lockedProActions.length, 2);
     assert.equal(lockedProActions[0].title, 'ShipSafe: Unlock Pro to Copy AI Fix Prompt');
     assert.equal(lockedProActions[0].command?.command, 'shipsafe.upgradeToPro');
+    assert.equal(lockedProActions[1].command?.command, 'shipsafe.ignoreFinding');
 
     proUnlocked = true;
     const unlockedProActions = provider.provideCodeActions(
@@ -379,9 +383,10 @@ describe('ShipSafeCodeActionProvider', () => {
       },
       {} as vscode.CancellationToken
     );
-    assert.equal(unlockedProActions.length, 1);
+    assert.equal(unlockedProActions.length, 2);
     assert.equal(unlockedProActions[0].title, 'ShipSafe: Copy AI Fix Prompt');
     assert.equal(unlockedProActions[0].command?.command, 'shipsafe.copyFixPrompt');
+    assert.equal(unlockedProActions[1].command?.command, 'shipsafe.ignoreFinding');
 
     manager.dispose();
   });
@@ -423,9 +428,14 @@ describe('ShipSafeStatusBar', () => {
         makeFinding({ id: '1', severity: 'critical' }),
         makeFinding({ id: '2', severity: 'critical' }),
         makeFinding({ id: '3', severity: 'critical' }),
-      ]).score
+      ]).score,
+      { filesScanned: 5 },
+      2
     ); // 40
     assert.equal(item.text, '$(shield) ShipSafe: 40/100');
+    assert.ok(item.tooltip instanceof MockMarkdownString);
+    assert.match(item.tooltip.value, /Files Scanned: \*\*5\*\*/);
+    assert.match(item.tooltip.value, /Suppressed \(Ignored\): \*\*2\*\*/);
     assert.equal(
       (getMockVscodeState().statusBarItems[0].backgroundColor as { id?: string } | undefined)?.id,
       'statusBarItem.errorBackground'

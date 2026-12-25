@@ -9,17 +9,14 @@
     content="Interactive generative telemetry visualizer showing ShipSafe catching SS-SEC-003 (sk_live_***REDACTED***) locally in <50ms with 0 bytes sent."
   />
   <meta name="theme-color" content="#030406" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M12 2.5L4.75 5.5V11.25C4.75 15.95 7.82 20.15 12 21.5C16.18 20.15 19.25 15.95 19.25 11.25V5.5L12 2.5Z' fill='%23080C12' stroke='%23F1F5F9' stroke-width='1.8'/%3E%3Cpath d='M8.85 12.1L11 14.25L15.35 9.75' stroke='%2310B981' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%230F172A'/%3E%3Cpath fill='%2310B981' fill-rule='evenodd' d='M12 2.5L4.5 5.6V11.6C4.5 16.4 7.7 20.1 12 21.5C16.3 20.1 19.5 16.4 19.5 11.6V5.6L12 2.5ZM10.9 15.6L7.3 12L8.7 10.6L10.9 12.8L15.4 8.3L16.8 9.7L10.9 15.6Z'/%3E%3C/svg%3E" />
   <link rel="canonical" href="https://madb0i.github.io/shipsafe/visualizer.html" />
   <meta property="og:title" content="ShipSafe — Interactive Telemetry Visualizer" />
-  <meta property="og:description" content="0/100 DO NOT SHIP -> 100/100 READY TO SHIP. 100% local static scan with 0 bytes sent and Pre-Commit Guard." />
+  <meta property="og:description" content="0/100 DO NOT SHIP -> 100/100 READY TO SHIP. 100% local static scan across 24 rules with zero code uploaded and a Pre-Commit Guard." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://madb0i.github.io/shipsafe/visualizer.html" />
   <meta property="og:image" content="https://madb0i.github.io/shipsafe/og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
     /* ============================================================
@@ -72,7 +69,7 @@
     body {
       background: var(--outer-bg);
       color: var(--ink);
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       height: 100vh;
       width: 100vw;
       overflow: hidden;
@@ -270,7 +267,7 @@
     }
 
     .hook-title {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-weight: 700;
       font-size: clamp(20px, 3.2vw, 30px);
       line-height: 1.08;
@@ -345,7 +342,7 @@
     }
 
     .brand-name {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-weight: 700;
       font-size: 20px;
       letter-spacing: 0.22em;
@@ -533,7 +530,7 @@
       color: var(--ink);
       border: 1px solid var(--ctrl-border);
       padding: 5px 9px;
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 9.5px;
       letter-spacing: 0.1em;
       text-transform: uppercase;
@@ -720,7 +717,7 @@
           </div>
           <div class="metric-cell">
             <span class="metric-label">COVERAGE</span>
-            <span id="m-rules" class="metric-val">20 RULES</span>
+            <span id="m-rules" class="metric-val">24 RULES</span>
           </div>
           <div class="metric-cell">
             <span class="metric-label">SCAN SPEED</span>
@@ -757,7 +754,7 @@
         <!-- Phase 4 Minimalist Brand Lockup -->
         <div id="brand-lockup">
           <div class="brand-name">SHIPSAFE</div>
-          <div class="brand-sub">0 BYTES SENT · &lt;50MS LOCAL · 20 RULES</div>
+          <div class="brand-sub">NO CODE UPLOADED · &lt;50MS LOCAL · 24 RULES</div>
           <div class="brand-tag">100/100 · READY TO SHIP</div>
         </div>
       </main>
@@ -777,7 +774,7 @@
             <span id="st-guard" class="matrix-state">ARMED</span>
           </div>
           <div class="matrix-col">
-            <span class="matrix-key">20 RULES</span>
+            <span class="matrix-key">24 RULES</span>
             <span id="st-rules" class="matrix-state">WAIT</span>
           </div>
           <div class="matrix-col">
@@ -1219,11 +1216,11 @@
               cCtx.strokeStyle = ringColor;
               cCtx.strokeRect(boxX + 0.5, ly + 0.5, boxW - 1, 43);
 
-              cCtx.font = '700 8.5px "JetBrains Mono", monospace';
+              cCtx.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
               cCtx.fillStyle = ringColor;
               cCtx.fillText('RULE: SS-SEC-003 (CRITICAL)', boxX + 8, ly + 14);
 
-              cCtx.font = '500 8px "JetBrains Mono", monospace';
+              cCtx.font = '500 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
               cCtx.fillStyle = pal.ink;
               cCtx.fillText('FILE: src/lib/stripe.ts:4', boxX + 8, ly + 26);
 
@@ -1237,7 +1234,7 @@
               cCtx.fillRect(rTagX, rTagY, rTagW, 16);
               cCtx.strokeStyle = pal.inkDim;
               cCtx.strokeRect(rTagX + 0.5, rTagY + 0.5, rTagW - 1, 15);
-              cCtx.font = '600 8px "JetBrains Mono", monospace';
+              cCtx.font = '600 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
               cCtx.fillStyle = pal.ink;
               cCtx.textAlign = 'center';
               cCtx.fillText('PRE-COMMIT GUARD', rx, rTagY + 11);
@@ -1310,7 +1307,7 @@
           }
 
           mCtx.globalAlpha = 1;
-          mCtx.font = '600 7.5px "JetBrains Mono", monospace';
+          mCtx.font = '600 7.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
           mCtx.fillStyle = pal.inkDim;
           mCtx.textAlign = 'center';
           mCtx.fillText(fanLabels[i], cx, h - 5);
@@ -1342,7 +1339,7 @@
           mCtx.stroke();
         }
 
-        mCtx.font = '600 7.5px "JetBrains Mono", monospace';
+        mCtx.font = '600 7.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         mCtx.fillStyle = pal.inkDim;
         mCtx.textAlign = 'left';
         mCtx.fillText('LOCAL TELEMETRY', sparkX + pad, h - 5);
@@ -1412,7 +1409,7 @@
         if (t < 1.8) {
           setMatrixState(stSecrets, 'WAIT', '');
           setMatrixState(stGuard, 'ARMED', 'is-scan');
-          setMatrixState(stRules, '20 RULES', '');
+          setMatrixState(stRules, '24 RULES', '');
           setMatrixState(stSpeed, '<50MS', '');
         } else if (t < 4.6) {
           setMatrixState(stSecrets, 'SCAN', 'is-scan');

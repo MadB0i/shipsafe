@@ -1,8 +1,8 @@
 {
   "name": "shipsafe-security",
   "displayName": "ShipSafe — Local Security Scanner",
-  "description": "100% local-first security scanner (21 rules) for AI-built apps & notebooks with Launch Readiness Score, scan coverage guardrails, and redacted Copy AI Fix Prompts.",
-  "version": "0.2.0",
+  "description": "Local-first, zero-telemetry VS Code & Cursor security scanner (24 rules) with secret-redacted AI fix prompts, inline diagnostics, hover actions, suppression, and a Git pre-commit guard.",
+  "version": "0.3.0",
   "publisher": "shipsafe",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -14,21 +14,21 @@
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Linters",
-    "Other"
+    "Linters"
   ],
   "keywords": [
     "security",
     "secret-scanner",
-    "cursor",
-    "windsurf",
+    "secret-detection",
+    "api-keys",
+    "dotenv",
     "static-analysis",
     "pre-commit",
-    "supabase",
+    "cursor",
     "offline",
-    "nextjs",
-    "vibe-coding",
-    "huggingface"
+    "supabase",
+    "firebase",
+    "nextjs"
   ],
   "repository": {
     "type": "git",
@@ -64,15 +64,23 @@
     "commands": [
       {
         "command": "shipsafe.scanWorkspace",
-        "title": "ShipSafe: Scan Workspace"
+        "title": "ShipSafe: Scan Workspace",
+        "icon": "$(refresh)"
       },
       {
         "command": "shipsafe.scanCurrentFile",
-        "title": "ShipSafe: Scan Current File"
+        "title": "ShipSafe: Scan Current File",
+        "icon": "$(search)"
       },
       {
         "command": "shipsafe.copyFixPrompt",
-        "title": "ShipSafe: Copy AI Fix Prompt"
+        "title": "ShipSafe: Copy AI Fix Prompt",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "shipsafe.ignoreFinding",
+        "title": "ShipSafe: Ignore Finding on Current Line",
+        "icon": "$(eye-closed)"
       },
       {
         "command": "shipsafe.openDashboard",
@@ -80,11 +88,13 @@
       },
       {
         "command": "shipsafe.copyAllFixPrompts",
-        "title": "ShipSafe: Copy All AI Fix Prompts"
+        "title": "ShipSafe: Copy All AI Fix Prompts",
+        "icon": "$(copy)"
       },
       {
         "command": "shipsafe.exportReport",
-        "title": "ShipSafe: Export Markdown Security Report"
+        "title": "ShipSafe: Export Markdown Security Report",
+        "icon": "$(export)"
       },
       {
         "command": "shipsafe.activateLicense",
@@ -100,9 +110,51 @@
       },
       {
         "command": "shipsafe.installPreCommitHook",
-        "title": "ShipSafe: Install Pre-Commit Security Guard (Pro)"
+        "title": "ShipSafe: Install Pre-Commit Security Guard (Pro)",
+        "icon": "$(shield)"
       }
     ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "shipsafe.scanWorkspace",
+          "when": "view == shipsafe.dashboard",
+          "group": "navigation@1"
+        },
+        {
+          "command": "shipsafe.copyAllFixPrompts",
+          "when": "view == shipsafe.dashboard",
+          "group": "navigation@2"
+        },
+        {
+          "command": "shipsafe.exportReport",
+          "when": "view == shipsafe.dashboard",
+          "group": "navigation@3"
+        },
+        {
+          "command": "shipsafe.installPreCommitHook",
+          "when": "view == shipsafe.dashboard",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "shipsafe.scanCurrentFile",
+          "when": "editorTextFocus",
+          "group": "shipsafe@1"
+        },
+        {
+          "command": "shipsafe.copyFixPrompt",
+          "when": "editorTextFocus",
+          "group": "shipsafe@2"
+        },
+        {
+          "command": "shipsafe.ignoreFinding",
+          "when": "editorTextFocus",
+          "group": "shipsafe@3"
+        }
+      ]
+    },
     "configuration": {
       "title": "ShipSafe",
       "properties": {
@@ -110,6 +162,21 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically scan the active file on save (debounced 300ms)."
+        },
+        "shipsafe.ignorePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional glob patterns (gitignore syntax) to exclude from ShipSafe scans."
+        },
+        "shipsafe.maxFileSizeKb": {
+          "type": "number",
+          "default": 500,
+          "minimum": 50,
+          "maximum": 5120,
+          "description": "Maximum file size in KB to scan locally (files larger than this are marked skipped/stale)."
         }
       }
     }

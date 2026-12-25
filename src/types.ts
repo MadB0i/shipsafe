@@ -1,7 +1,7 @@
 /** Severity levels ordered from highest to lowest impact on Launch Readiness Score. */
-export type Severity = 'critical' | 'high' | 'medium';
+export type Severity = 'critical' | 'high' | 'medium' | 'info';
 
-/** Rule availability tier (all rules run in Sprint 1 regardless of tier). */
+/** Rule availability tier enforced by ShipSafe licensing checks. */
 export type RuleTier = 'free' | 'pro';
 
 /** Reason a filesystem entry was skipped during workspace or single-file scanning. */
@@ -12,7 +12,8 @@ export type SkippedFileReason =
   | 'lockfile'
   | 'gitignored'
   | 'too-large'
-  | 'binary';
+  | 'binary'
+  | 'shipsafeignore';
 
 /** Count of skipped entries keyed by skip reason. */
 export type SkipReasonCounts = Readonly<Partial<Record<SkippedFileReason, number>>>;
@@ -93,6 +94,10 @@ export interface RuleMatch {
   readonly endColumn?: number;
   /** Optional custom code snippet; defaults to the source line at `line`. */
   readonly snippet?: string;
+  /** Optional match-specific severity overriding `rule.severity` (e.g., `info` for Firebase client config). */
+  readonly severity?: Severity;
+  /** Optional match-specific title overriding `rule.title` (e.g., per-provider token labels). */
+  readonly title?: string;
   /** Optional match-specific message overriding `rule.explanation`. */
   readonly message?: string;
   /** Optional match-specific root cause explanation overriding `rule.explanation`. */
@@ -160,6 +165,7 @@ export interface ScoreBreakdown {
   readonly criticalCount: number;
   readonly highCount: number;
   readonly mediumCount: number;
+  readonly infoCount?: number;
   readonly totalFindings: number;
   /** Total penalty points deducted prior to clamping at 0. */
   readonly penaltyPoints: number;
@@ -170,6 +176,7 @@ export interface ScanOptions {
   readonly rules?: readonly Rule[];
   readonly maxFileSizeBytes?: number;
   readonly extraIgnoreDirs?: readonly string[];
+  readonly extraIgnoreGlobs?: readonly string[];
 }
 
 /** Complete output returned by `scanWorkspace` and `scanFile`. */
@@ -183,6 +190,8 @@ export interface ScanResult {
   readonly filesScanned: number;
   readonly filesSkipped: number;
   readonly skipReasons?: SkipReasonCounts;
+  /** Count of raw rule matches suppressed via inline `shipsafe-ignore` comments. */
+  readonly ignoredCount?: number;
   readonly ruleCount: number;
   readonly findings: Finding[];
   readonly score: ScoreBreakdown;

@@ -13,7 +13,15 @@ function formatFindingSummary(score: ScoreBreakdown): string {
   if (score.totalFindings === 0) {
     return 'No security issues detected';
   }
-  return `${score.criticalCount} critical, ${score.highCount} high, ${score.mediumCount} medium`;
+  const parts = [
+    `${score.criticalCount} critical`,
+    `${score.highCount} high`,
+    `${score.mediumCount} medium`,
+  ];
+  if (score.infoCount && score.infoCount > 0) {
+    parts.push(`${score.infoCount} info`);
+  }
+  return parts.join(', ');
 }
 
 /**
@@ -68,7 +76,11 @@ export class ShipSafeStatusBar implements vscode.Disposable {
    * Display the Launch Readiness Score (0–100) — or explicit `Not Assessed` when
    * `coverage.filesScanned === 0` — with theme-safe color coding and breakdown tooltip.
    */
-  updateScore(score: ScoreBreakdown, coverage?: ScanCoverageSummary): void {
+  updateScore(
+    score: ScoreBreakdown,
+    coverage?: ScanCoverageSummary,
+    ignoredCount = 0
+  ): void {
     const filesScanned = coverage?.filesScanned;
     const isUnassessed =
       typeof filesScanned === 'number' && filesScanned <= 0 && score.totalFindings === 0;
@@ -112,22 +124,31 @@ export class ShipSafeStatusBar implements vscode.Disposable {
     }
 
     const tooltipLines = [
-      `**ShipSafe Launch Readiness Score: ${score.score}/100** (${verdict.label})`,
+      `**ShipSafe: ${score.score}/100** (${verdict.label})`,
       '',
       `- Critical: **${score.criticalCount}**`,
       `- High: **${score.highCount}**`,
       `- Medium: **${score.mediumCount}**`,
-      `- Total Findings: **${score.totalFindings}**`,
     ];
+    if (score.infoCount && score.infoCount > 0) {
+      tooltipLines.push(`- Info: **${score.infoCount}**`);
+    }
+    tooltipLines.push(`- Total Findings: **${score.totalFindings}**`);
+    if (typeof filesScanned === 'number') {
+      tooltipLines.push(`- Files Scanned: **${filesScanned}**`);
+    }
+    if (ignoredCount > 0) {
+      tooltipLines.push(`- Suppressed (Ignored): **${ignoredCount}**`);
+    }
     if (incompleteNote) {
       tooltipLines.push(`- Coverage: **Incomplete (${incompleteNote})**`);
     }
-    tooltipLines.push('', '_Click to run ShipSafe workspace scan_');
+    tooltipLines.push('', '_Click to scan workspace_');
 
     this.item.tooltip = new vscode.MarkdownString(tooltipLines.join('\n'));
 
     this.item.accessibilityInformation = {
-      label: `ShipSafe Launch Readiness Score ${score.score} out of 100. ${formatFindingSummary(score)}.${incompleteNote ? ` Incomplete coverage: ${incompleteNote}.` : ''} Click to scan workspace.`,
+      label: `ShipSafe Score ${score.score} out of 100. ${formatFindingSummary(score)}.${ignoredCount > 0 ? ` ${ignoredCount} suppressed.` : ''}${incompleteNote ? ` Incomplete coverage: ${incompleteNote}.` : ''} Click to scan workspace.`,
       role: 'button',
     };
   }

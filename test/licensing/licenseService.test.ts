@@ -73,8 +73,8 @@ describe('licensing config & maskLicenseKey', () => {
     assert.equal(LICENSE_SECRET_STORAGE_KEY, 'shipsafe.pro.license.v1');
     assert.equal(LICENSE_KEY_SECRET_STORAGE_KEY, 'shipsafe.pro.licenseKey.v1');
     assert.equal(OFFLINE_GRACE_PERIOD_MS, 7 * 24 * 60 * 60 * 1000);
-    assert.equal(resolveExpectedProductId('<PASTE_PRODUCT_ID_HERE>'), undefined);
     assert.equal(resolveExpectedProductId('pdt_shipsafe_123'), 'pdt_shipsafe_123');
+    assert.equal(resolveExpectedProductId('   '), undefined);
   });
 
   it('masks keys >= 10 chars with prefix/suffix and shorter keys with ****', () => {

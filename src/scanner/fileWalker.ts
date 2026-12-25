@@ -122,6 +122,7 @@ export const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
 export interface WalkOptions {
   readonly maxFileSizeBytes?: number;
   readonly extraIgnoreDirs?: readonly string[];
+  readonly extraIgnoreGlobs?: readonly string[];
 }
 
 /** Result returned by `walkWorkspace`. */
@@ -154,18 +155,27 @@ export function toPosixPath(inputPath: string): string {
 }
 
 /**
- * Returns true if the filename is a `.env` or `.env.*` file
- * (including `.env.local`, `.env.production`, `.env.example`, etc.).
+ * Returns true if the filename is a `.env`, `.env.*`, `.env_*`, or `*.env` file
+ * (including `.env.local`, `.env.production.local`, `.env_local`, `prod.env`, `.env.example`, etc.).
  */
 export function isDotEnvFileName(fileName: string): boolean {
-  return fileName === '.env' || fileName.startsWith('.env.');
+  const lower = fileName.toLowerCase();
+  return (
+    lower === '.env' ||
+    lower.startsWith('.env.') ||
+    lower.startsWith('.env_') ||
+    (lower.endsWith('.env') && lower.length > 4)
+  );
 }
 
 /** Returns true for sample/template env files meant to be committed to Git. */
 export function isEnvTemplateFileName(fileName: string): boolean {
+  const lower = fileName.toLowerCase();
   return (
-    isDotEnvFileName(fileName) &&
-    /\.(?:example|sample|template|defaults|schema)$/i.test(fileName)
+    isDotEnvFileName(lower) &&
+    /(?:\.(?:example|sample|template|defaults|schema|dist)|_(?:example|sample|template|defaults|schema|dist))$/i.test(
+      lower
+    )
   );
 }
 
@@ -634,7 +644,8 @@ export async function walkWorkspace(
   async function walkDir(
     dirAbsPath: string,
     dirRelPath: string,
-    parentMatcher: GitIgnoreMatcher
+    parentMatcher: GitIgnoreMatcher,
+    parentShipsafeMatcher: GitIgnoreMatcher
   ): Promise<void> {
     let entries;
     try {
@@ -644,8 +655,12 @@ export async function walkWorkspace(
     }
 
     let matcher = parentMatcher;
+    let shipsafeMatcher = parentShipsafeMatcher;
     const hasLocalGitignore = entries.some(
       (entry) => entry.name === '.gitignore' && entry.isFile()
+    );
+    const hasLocalShipsafeIgnore = entries.some(
+      (entry) => entry.name === '.shipsafeignore' && entry.isFile()
     );
 
     if (hasLocalGitignore) {
@@ -660,6 +675,19 @@ export async function walkWorkspace(
         }
       } catch {
         // Ignore unreadable .gitignore
+      }
+    }
+
+    if (hasLocalShipsafeIgnore) {
+      const ssIgnoreAbsPath = path.join(dirAbsPath, '.shipsafeignore');
+      try {
+        const stat = await fs.stat(ssIgnoreAbsPath);
+        if (stat.size <= maxFileSizeBytes) {
+          const content = await fs.readFile(ssIgnoreAbsPath, 'utf8');
+          shipsafeMatcher = parentShipsafeMatcher.extend(content, dirRelPath);
+        }
+      } catch {
+        // Ignore unreadable .shipsafeignore
       }
     }
 
@@ -680,6 +708,10 @@ export async function walkWorkspace(
           recordSkip('ignored-dir');
           continue;
         }
+        if (shipsafeMatcher.isIgnored(entryRel, true)) {
+          recordSkip('shipsafeignore');
+          continue;
+        }
         if (matcher.isIgnored(entryRel, true)) {
           recordSkip('gitignored');
           continue;
@@ -689,6 +721,11 @@ export async function walkWorkspace(
       }
 
       if (!entry.isFile()) {
+        continue;
+      }
+
+      if (shipsafeMatcher.isIgnored(entryRel, false)) {
+        recordSkip('shipsafeignore');
         continue;
       }
 
@@ -722,12 +759,17 @@ export async function walkWorkspace(
 
     if (subdirs.length > 0) {
       await runWithConcurrency(subdirs, 8, async (sub) => {
-        await walkDir(sub.abs, sub.rel, matcher);
+        await walkDir(sub.abs, sub.rel, matcher, shipsafeMatcher);
       });
     }
   }
 
-  await walkDir(resolvedRoot, '', new GitIgnoreMatcher());
+  const rootShipsafeMatcher =
+    options.extraIgnoreGlobs && options.extraIgnoreGlobs.length > 0
+      ? new GitIgnoreMatcher(parseGitIgnoreRules(options.extraIgnoreGlobs.join('\n'), ''))
+      : new GitIgnoreMatcher();
+
+  await walkDir(resolvedRoot, '', new GitIgnoreMatcher(), rootShipsafeMatcher);
 
   await runWithConcurrency(pendingFiles, 32, async (candidate) => {
     try {
@@ -809,12 +851,21 @@ export async function inferWorkspaceRoot(filePath: string): Promise<string> {
   }
 }
 
-async function loadGitIgnoreChainForFile(
+async function loadIgnoreChainForFile(
   workspaceRoot: string,
   relativeDirPosix: string,
-  maxFileSizeBytes: number
-): Promise<{ matcher: GitIgnoreMatcher; gitignorePaths: string[] }> {
+  maxFileSizeBytes: number,
+  extraIgnoreGlobs?: readonly string[]
+): Promise<{
+  matcher: GitIgnoreMatcher;
+  shipsafeMatcher: GitIgnoreMatcher;
+  gitignorePaths: string[];
+}> {
   let matcher = new GitIgnoreMatcher();
+  let shipsafeMatcher =
+    extraIgnoreGlobs && extraIgnoreGlobs.length > 0
+      ? new GitIgnoreMatcher(parseGitIgnoreRules(extraIgnoreGlobs.join('\n'), ''))
+      : new GitIgnoreMatcher();
   const gitignorePaths: string[] = [];
 
   const dirSegments = relativeDirPosix && relativeDirPosix !== '.'
@@ -843,9 +894,20 @@ async function loadGitIgnoreChainForFile(
     } catch {
       // No .gitignore at this directory level
     }
+
+    const ssIgnoreAbs = path.join(dir.abs, '.shipsafeignore');
+    try {
+      const stat = await fs.stat(ssIgnoreAbs);
+      if (stat.isFile() && stat.size <= maxFileSizeBytes) {
+        const content = await fs.readFile(ssIgnoreAbs, 'utf8');
+        shipsafeMatcher = shipsafeMatcher.extend(content, dir.rel);
+      }
+    } catch {
+      // No .shipsafeignore at this directory level
+    }
   }
 
-  return { matcher, gitignorePaths };
+  return { matcher, shipsafeMatcher, gitignorePaths };
 }
 
 /**
@@ -879,8 +941,8 @@ export async function readSingleFile(
   const [{ packageJson, packageDependencies }, gitIgnoreInfo] = await Promise.all([
     loadPackageJsonMetadata(resolvedRoot),
     isInsideWorkspace
-      ? loadGitIgnoreChainForFile(resolvedRoot, relDirPosix, maxFileSizeBytes)
-      : loadGitIgnoreChainForFile(resolvedRoot, '', maxFileSizeBytes),
+      ? loadIgnoreChainForFile(resolvedRoot, relDirPosix, maxFileSizeBytes, options.extraIgnoreGlobs)
+      : loadIgnoreChainForFile(resolvedRoot, '', maxFileSizeBytes, options.extraIgnoreGlobs),
   ]);
 
   const workspace: WorkspaceContext = {
@@ -899,6 +961,9 @@ export async function readSingleFile(
       if (skippedDirs.has(pathSegments[i])) {
         return { file: null, workspace, skippedReason: 'ignored-dir' };
       }
+    }
+    if (gitIgnoreInfo.shipsafeMatcher.isIgnored(relativePath, false)) {
+      return { file: null, workspace, skippedReason: 'shipsafeignore' };
     }
   }
 

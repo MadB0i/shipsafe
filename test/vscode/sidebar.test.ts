@@ -502,11 +502,21 @@ describe('Manifest and Activity Bar icon verification', () => {
     assert.ok(view, 'Missing shipsafe.dashboard view');
     assert.equal(view.type, 'webview');
 
+    const menus = (pkg.contributes as unknown as {
+      menus?: {
+        'view/title'?: Array<{ command: string; when?: string }>;
+        'editor/context'?: Array<{ command: string; when?: string }>;
+      };
+    }).menus;
+    assert.ok(menus?.['view/title']?.length === 4, 'Expected 4 view/title actions');
+    assert.ok(menus?.['editor/context']?.length === 3, 'Expected 3 editor/context actions');
+
     const registeredCommands = new Set(pkg.contributes.commands.map((c) => c.command));
     const expectedCommands = [
       'shipsafe.scanWorkspace',
       'shipsafe.scanCurrentFile',
       'shipsafe.copyFixPrompt',
+      'shipsafe.ignoreFinding',
       'shipsafe.openDashboard',
       'shipsafe.copyAllFixPrompts',
       'shipsafe.exportReport',
@@ -525,7 +535,7 @@ describe('Manifest and Activity Bar icon verification', () => {
     }
   });
 
-  it('ships media/icon.png as a valid 128x128 PNG and media/shipsafe-icon.svg with 24x24 viewBox', async () => {
+  it('ships media/icon.png as a valid 256x256 PNG and media/shipsafe-icon.svg with 24x24 viewBox', async () => {
     const pngBuf = await fs.readFile(path.join(REPO_ROOT, 'media', 'icon.png'));
     assert.ok(pngBuf.length > 24);
     assert.deepEqual(
@@ -534,8 +544,8 @@ describe('Manifest and Activity Bar icon verification', () => {
       'Expected valid PNG magic bytes in media/icon.png'
     );
     assert.equal(pngBuf.subarray(12, 16).toString('ascii'), 'IHDR');
-    assert.equal(pngBuf.readUInt32BE(16), 128, 'Expected media/icon.png width = 128');
-    assert.equal(pngBuf.readUInt32BE(20), 128, 'Expected media/icon.png height = 128');
+    assert.equal(pngBuf.readUInt32BE(16), 256, 'Expected media/icon.png width = 256');
+    assert.equal(pngBuf.readUInt32BE(20), 256, 'Expected media/icon.png height = 256');
 
     const iconPath = path.join(REPO_ROOT, 'media', 'shipsafe-icon.svg');
     const svg = await fs.readFile(iconPath, 'utf8');
@@ -544,6 +554,8 @@ describe('Manifest and Activity Bar icon verification', () => {
     assert.match(svg, /width="24"/);
     assert.match(svg, /height="24"/);
     assert.match(svg, /currentColor/);
+    assert.equal(/linearGradient|radialGradient|feDropShadow/i.test(svg), false);
+    assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(svg), false);
     assert.equal(/<script\b/i.test(svg), false);
     assert.equal(/\bon[a-z]+\s*=/i.test(svg), false);
     const urls = svg.match(/https?:\/\/[^\s"'`<>)]+/gi) ?? [];
@@ -600,12 +612,20 @@ describe('buildSidebarWebviewHtml CSP, XSS & script syntax checks', () => {
     assert.equal(getScoreVerdict(49).label, 'DO NOT SHIP');
     assert.equal(getScoreVerdict(Number.NaN).label, 'DO NOT SHIP');
 
-    // Verify source file itself contains zero dangerous sinks
+    // Verify source file itself contains zero dangerous sinks or AI-slop styling
     const sourceTs = await fs.readFile(
       path.join(REPO_ROOT, 'src', 'vscode', 'webviewHtml.ts'),
       'utf8'
     );
     assert.equal(/\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\bdocument\.write\b/.test(sourceTs), false);
+    assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(sourceTs), false, 'Hardcoded hex color found in webviewHtml.ts');
+    assert.equal(/\brgba?\(/.test(sourceTs), false, 'Hardcoded rgb/rgba color found in webviewHtml.ts');
+    assert.equal(/radial-gradient|linear-gradient/.test(sourceTs), false, 'Gradient found in webviewHtml.ts');
+    assert.equal(/box-shadow|drop-shadow|backdrop-filter/.test(sourceTs), false, 'Shadow/blur found in webviewHtml.ts');
+    assert.equal(/@keyframes/.test(sourceTs), false, 'Keyframes animation found in webviewHtml.ts');
+    assert.equal(/[✦🔒🛡🚀✅⚠]|\\ud83d|\\u2726/.test(sourceTs), false, 'Emoji/sparkle glyph found in webviewHtml.ts');
+    assert.ok(sourceTs.includes('body.vscode-high-contrast'), 'Missing High Contrast theme support');
+    assert.ok(sourceTs.includes('body.vscode-high-contrast-light'), 'Missing High Contrast Light theme support');
   });
 });
 
@@ -801,7 +821,10 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
         assert.notEqual(el.tagName, 'img', 'Injected <img> tag found');
         assert.notEqual(el.tagName, 'iframe', 'Injected <iframe> tag found');
         if (el.tagName === 'svg') {
-          assert.equal(el.getAttribute('class'), 'file-icon', 'Unexpected <svg> element found');
+          assert.ok(
+            (el.getAttribute('class') ?? '').startsWith('codicon-svg'),
+            `Unexpected <svg> element found: ${el.getAttribute('class')}`
+          );
         }
         for (const attrName of el.attributes.keys()) {
           assert.equal(
@@ -821,17 +844,17 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     // Inspect every element inside findingsListEl to ensure ZERO injected tags or event handlers
     assertZeroInjectedElements(findingsListEl);
 
-    // Verify all malicious payloads were preserved verbatim as inert text (with redacted pill for token)
+    // Verify all malicious payloads were preserved verbatim as inert text (with redacted tag for token)
     const cardText = card.textContent;
     assert.ok(cardText.includes(xssTitle));
     assert.ok(cardText.includes(xssMessage));
     assert.ok(cardText.includes(xssRelPath));
     assert.ok(cardText.includes('"><img src=x onerror=alert(1)>'));
-    assert.equal(card.querySelectorAll('.redacted-pill').length, 2);
+    assert.equal(card.querySelectorAll('.redacted-tag').length, 1);
     assert.ok(cardText.includes(xssBacktickPayload));
 
     // Verify backticked XSS inside explanation rendered strictly as inert <code class="inline-code"> textContent
-    const drawer = card.querySelector('.finding-drawer');
+    const drawer = card.querySelector('.drawer');
     assert.ok(drawer);
     assert.equal(drawer.hidden, true);
     const inlineCodeNodes = drawer.querySelectorAll('.inline-code');
@@ -840,21 +863,15 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     assert.ok(drawer.textContent.includes('<script>alert(2)</script>'));
     assert.ok(drawer.textContent.includes('`unclosed'));
 
-    // Verify workspaceName payload is textContent only
-    const wsPill = harness.documentObj.getElementById('workspace-pill');
-    assert.ok(wsPill?.textContent.includes('<script>alert("ws")</script>'));
-
-    // Verify stopPropagation behavior: card action buttons (open-finding, copy-fix) call stopPropagation
-    // and never toggle the drawer, whereas toggle-finding does not call stopPropagation and toggles drawer
+    // Verify stopPropagation behavior: action buttons (open-finding, copy-fix, ignore-finding)
+    // do not toggle the drawer, whereas toggle-finding toggles the drawer
     const metaToggleBtn = card.querySelector('button[data-action="toggle-finding"]');
     assert.ok(metaToggleBtn);
     assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
 
     const openBtn = findingsListEl.querySelector('button[data-action="open-finding"]');
     assert.ok(openBtn);
-    const fileNameSpan = openBtn.querySelector('.file-path-name');
-    assert.ok(fileNameSpan);
-    const openDispatch = fileNameSpan.dispatchEvent({ type: 'click', target: fileNameSpan });
+    const openDispatch = openBtn.dispatchEvent({ type: 'click', target: openBtn });
     assert.equal(openDispatch.stopPropagationCalled, true);
     assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
     assert.equal(drawer.hidden, true);
@@ -863,8 +880,14 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     assert.ok(copyBtn);
     const copyDispatch = copyBtn.dispatchEvent({ type: 'click', target: copyBtn });
     assert.equal(copyDispatch.stopPropagationCalled, true);
-    assert.equal(copyBtn.textContent, '✓ Copied');
+    assert.equal(copyBtn.classList.contains('is-copied'), true);
     assert.equal(metaToggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(drawer.hidden, true);
+
+    const ignoreBtn = findingsListEl.querySelector('button[data-action="ignore-finding"]');
+    assert.ok(ignoreBtn);
+    const ignoreDispatch = ignoreBtn.dispatchEvent({ type: 'click', target: ignoreBtn });
+    assert.equal(ignoreDispatch.stopPropagationCalled, true);
     assert.equal(drawer.hidden, true);
 
     const toggleDispatch = metaToggleBtn.dispatchEvent({ type: 'click', target: metaToggleBtn });
@@ -887,11 +910,12 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
 
     const xssGroupHeader = findingsListEl.querySelector('button[data-action="toggle-group"]');
     assert.ok(xssGroupHeader);
-    const xssGroupPath = xssGroupHeader.querySelector('.file-group-path');
+    const xssGroupPath = xssGroupHeader.querySelector('.group-path');
     assert.equal(xssGroupPath?.textContent, xssRelPath);
     assert.equal(xssGroupHeader.getAttribute('aria-expanded'), 'true');
     xssGroupHeader.dispatchEvent({ type: 'click', target: xssGroupHeader });
-    assert.equal(xssGroupHeader.getAttribute('aria-expanded'), 'false');
+    const xssGroupHeaderAfter = findingsListEl.querySelector('button[data-action="toggle-group"]');
+    assert.equal(xssGroupHeaderAfter?.getAttribute('aria-expanded'), 'false');
 
     const listViewBtn = harness.bodyEl.querySelector('button[data-view="list"]');
     assert.ok(listViewBtn);
@@ -908,25 +932,13 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     const highPill = harness.bodyEl.querySelector('button[data-filter="high"]');
     assert.ok(highPill);
     highPill.dispatchEvent({ type: 'click', target: highPill });
-    const filterEmpty = harness.documentObj.getElementById('filter-empty-state');
+    const filterEmpty = harness.documentObj.getElementById('filter-empty');
     assert.equal(filterEmpty?.hidden, false);
 
     const resetBtn = harness.documentObj.getElementById('reset-filter-btn');
     assert.ok(resetBtn);
     resetBtn.dispatchEvent({ type: 'click', target: resetBtn });
     assert.equal(filterEmpty?.hidden, true);
-
-    const copyAllBtn = harness.documentObj.getElementById('copy-all-btn');
-    assert.ok(copyAllBtn);
-    assert.ok(html.includes('--cta-bg: #f4f4f5;'));
-    assert.ok(html.includes('--cta-fg: #09090b;'));
-    copyAllBtn.dispatchEvent({ type: 'click', target: copyAllBtn });
-    harness.sendFromExtension({ type: 'copied', scope: 'all' });
-    assert.equal(copyAllBtn.textContent, '✓ Copied Prompt');
-
-    const exportBtn = harness.documentObj.getElementById('export-report-btn');
-    assert.ok(exportBtn);
-    exportBtn.dispatchEvent({ type: 'click', target: exportBtn });
 
     assert.deepEqual(JSON.parse(JSON.stringify(harness.postedToExtension)), [
       { type: 'ready' },
@@ -940,6 +952,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
         endColumn: 25,
       },
       { type: 'copyFixPrompt', findingId: maliciousFinding.id },
+      { type: 'ignoreFinding', findingId: maliciousFinding.id },
       {
         type: 'openFinding',
         findingId: maliciousFinding.id,
@@ -949,12 +962,10 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
         endLine: 7,
         endColumn: 25,
       },
-      { type: 'copyAllFixPrompts' },
-      { type: 'exportReport' },
     ]);
   });
 
-  it('renders 0/100 minimum danger arc, zero-gap :line path, redacted pills, inline code drawer, and By File grouping', () => {
+  it('renders native 1-line summary header, zero-gap :line path, redacted tags, inline code drawer, and By File grouping', () => {
     const nonce = generateNonce();
     const html = buildSidebarWebviewHtml({ cspSource: 'vscode-webview://hud' }, nonce);
     const harness = createWebviewDomHarness(html);
@@ -966,15 +977,16 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
         plan: 'pro',
         workspaceName: 'demo-app',
         filesScanned: 10,
+        ignoredCount: 2,
         durationMs: 9,
         scannedAt: '2026-11-29T10:00:00Z',
         score: {
           score: 0,
-          criticalCount: 5,
+          criticalCount: 2,
           highCount: 0,
           mediumCount: 0,
           totalFindings: 2,
-          penaltyPoints: 100,
+          penaltyPoints: 40,
         },
         findings: [
           {
@@ -1015,30 +1027,30 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       },
     });
 
-    // 1. 0/100 gauge uses minimum 8% visible danger arc (125.664 * 0.92 = 115.611)
-    const gaugeProgress = harness.documentObj.getElementById('gauge-progress');
-    assert.equal(gaugeProgress?.getAttribute('stroke-dashoffset'), '115.611');
-    assert.equal(gaugeProgress?.getAttribute('stroke-opacity'), '1');
-    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'DO NOT SHIP');
-    assert.equal(harness.documentObj.getElementById('hero-meta')?.textContent, '10 files · 9ms · 0 bytes sent');
+    // 1. Compact native summary header & coverage line (with ignoredCount, zero hype copy)
+    assert.equal(harness.documentObj.getElementById('score-label')?.textContent, 'Score: 0/100');
+    assert.equal(harness.documentObj.getElementById('score-counts')?.textContent, '2 Crit');
+    assert.equal(harness.documentObj.getElementById('coverage-line')?.textContent, '10 files · 2 ignored · 9ms');
+    assert.equal(html.includes('0 bytes sent'), false);
+    assert.equal(html.includes('LOCAL'), false);
 
-    // 2. Zero-gap :line rendering, redacted pills, and PRO-only tier badge
+    // 2. Zero-gap :line rendering, redacted tags, and PRO-only tier tag
     const findingsList = harness.documentObj.getElementById('findings-list');
     assert.ok(findingsList);
     const cards = findingsList.querySelectorAll('article');
     assert.equal(cards.length, 2);
     const firstFileBtn = cards[0].querySelector('button[data-action="open-finding"]');
     assert.equal(firstFileBtn?.textContent, 'src/app/api/checkout/route.ts:14');
-    assert.equal(cards[0].querySelectorAll('.tier-pro').length, 0);
-    assert.equal(cards[1].querySelectorAll('.tier-pro').length, 1);
+    assert.equal(cards[0].querySelectorAll('.tier-tag').length, 0);
+    assert.equal(cards[1].querySelectorAll('.tier-tag').length, 1);
 
-    const redactedPills = cards[0].querySelectorAll('.redacted-pill');
-    assert.ok(redactedPills.length >= 1);
-    assert.equal(redactedPills[0].textContent, 'REDACTED');
+    const redactedTags = cards[0].querySelectorAll('.redacted-tag');
+    assert.ok(redactedTags.length >= 1);
+    assert.equal(redactedTags[0].textContent, 'REDACTED');
 
     // 3. Expandable drawer & inline-code DOM parser
     const toggleBtn = cards[0].querySelector('button[data-action="toggle-finding"]');
-    const drawer = cards[0].querySelector('.finding-drawer');
+    const drawer = cards[0].querySelector('.drawer');
     assert.ok(toggleBtn);
     assert.ok(drawer);
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
@@ -1063,10 +1075,11 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     assert.ok(groupHeader);
     assert.equal(groupHeader.getAttribute('aria-expanded'), 'true');
     assert.ok(groupHeader.textContent.includes('src/app/api/checkout/route.ts'));
-    assert.ok(groupHeader.textContent.includes('(2)'));
+    assert.ok(groupHeader.textContent.includes('2'));
 
     groupHeader.dispatchEvent({ type: 'click', target: groupHeader });
-    assert.equal(groupHeader.getAttribute('aria-expanded'), 'false');
+    const groupHeaderAfter = findingsList.querySelector('button[data-action="toggle-group"]');
+    assert.equal(groupHeaderAfter?.getAttribute('aria-expanded'), 'false');
   });
 
   it('strips all sensitive Pro finding fields on Free plan, renders locked XSS titles safely, and groups locked items under Pro Rules (Locked)', () => {
@@ -1154,7 +1167,7 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
       assert.notEqual(el.tagName, 'script');
       assert.notEqual(el.tagName, 'img');
       if (el.tagName === 'svg') {
-        assert.equal(el.getAttribute('class'), 'file-icon');
+        assert.ok((el.getAttribute('class') ?? '').startsWith('codicon-svg'));
       }
       for (const attrName of el.attributes.keys()) {
         assert.equal(attrName.startsWith('on'), false);
@@ -1168,30 +1181,28 @@ describe('Webview XSS & Injection Red-Team Verification (live client JS in vm DO
     assert.equal(lockedCards[0].querySelector('button[data-action="copy-fix"]'), null);
     assert.equal(lockedCards[0].querySelector('button[data-action="open-finding"]'), null);
 
-    // Clicking Unlock Pro or the locked card emits upgradeToPro (never openFinding/copyFixPrompt)
+    // Clicking Unlock Pro emits upgradeToPro (never openFinding/copyFixPrompt)
     const unlockBtn = lockedCards[0].querySelector('button[data-action="upgrade-pro"]');
     assert.ok(unlockBtn);
     unlockBtn.dispatchEvent({ type: 'click', target: unlockBtn });
-    lockedCards[0].dispatchEvent({ type: 'click', target: lockedCards[0] });
 
-    // Header license button shows Activate Key on Free and emits activateLicense
-    const licenseBtn = harness.documentObj.getElementById('license-btn');
-    assert.ok(licenseBtn);
-    assert.equal(licenseBtn.textContent, 'Activate Key');
-    licenseBtn.dispatchEvent({ type: 'click', target: licenseBtn });
+    // Header plan button shows Free on Free tier and emits activateLicense
+    const planBtn = harness.documentObj.getElementById('plan-btn');
+    assert.ok(planBtn);
+    assert.equal(planBtn.textContent, 'Free');
+    planBtn.dispatchEvent({ type: 'click', target: planBtn });
 
     // By File view groups locked Pro items under "Pro Rules (Locked)"
     const byFileBtn = harness.bodyEl.querySelector('button[data-view="by-file"]');
     assert.ok(byFileBtn);
     byFileBtn.dispatchEvent({ type: 'click', target: byFileBtn });
     const groupPaths = findingsList
-      .querySelectorAll('.file-group-path')
+      .querySelectorAll('.group-path')
       .map((el) => el.textContent);
     assert.deepEqual(groupPaths, ['src/client.ts', 'Pro Rules (Locked)']);
 
     assert.deepEqual(JSON.parse(JSON.stringify(harness.postedToExtension)), [
       { type: 'ready' },
-      { type: 'upgradeToPro' },
       { type: 'upgradeToPro' },
       { type: 'activateLicense' },
     ]);
@@ -1604,18 +1615,17 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
       },
     });
 
-    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'NOT ASSESSED');
-    assert.equal(harness.documentObj.getElementById('gauge-score')?.textContent, '--');
+    assert.equal(harness.documentObj.getElementById('score-label')?.textContent, 'Not Assessed');
     assert.match(
-      harness.documentObj.getElementById('hero-meta')?.textContent ?? '',
-      /1 file skipped \(>500 KB\)/
+      harness.documentObj.getElementById('coverage-line')?.textContent ?? '',
+      /1 skipped \(>500 KB\)/
     );
     assert.match(
-      harness.documentObj.getElementById('empty-safe-title')?.textContent ?? '',
+      harness.documentObj.getElementById('empty-title')?.textContent ?? '',
       /Not assessed/i
     );
 
-    // 2. 1 scanned + 1 >500 KB skipped -> 100/100 READY TO SHIP + incomplete coverage note
+    // 2. 1 scanned + 1 >500 KB skipped + 2 ignored -> Score: 100/100 + transparent coverage line
     harness.sendFromExtension({
       type: 'state',
       payload: {
@@ -1624,6 +1634,7 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
         filesScanned: 1,
         filesSkipped: 1,
         skipReasons: { 'too-large': 1 },
+        ignoredCount: 2,
         durationMs: 6,
         scannedAt: '2026-12-08T00:00:02Z',
         score: {
@@ -1638,11 +1649,18 @@ describe('Extension Sprint 2 live synchronization & openFinding path traversal d
       },
     });
 
-    assert.equal(harness.documentObj.getElementById('verdict-label')?.textContent, 'READY TO SHIP');
-    assert.equal(harness.documentObj.getElementById('gauge-score')?.textContent, '100');
+    assert.equal(harness.documentObj.getElementById('score-label')?.textContent, 'Score: 100/100');
     assert.equal(
-      harness.documentObj.getElementById('hero-meta')?.textContent,
-      '1 file · 1 file skipped (>500 KB) · 6ms · 0 bytes sent'
+      harness.documentObj.getElementById('coverage-line')?.textContent,
+      '1 file · 1 skipped (>500 KB) · 2 ignored · 6ms'
+    );
+    assert.equal(
+      harness.documentObj.getElementById('empty-title')?.textContent,
+      'No issues found across 1 scanned file'
+    );
+    assert.equal(
+      harness.documentObj.getElementById('empty-copy')?.textContent,
+      'Incomplete coverage: 1 skipped (>500 KB).'
     );
   });
 });

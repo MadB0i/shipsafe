@@ -1,4 +1,4 @@
-import { isDotEnvFileName } from '../scanner/fileWalker';
+import { isDotEnvFileName, isEnvTemplateFileName } from '../scanner/fileWalker';
 import type { RuleMatch, WalkedFile } from '../types';
 
 export interface TextLocation {
@@ -175,10 +175,14 @@ export function isDotEnvFile(file: WalkedFile): boolean {
 }
 
 /**
- * Active `.env` files that ARE properly covered by `.gitignore` should be skipped
- * by secret rules (local secrets in gitignored `.env` files are expected).
+ * Active `.env` files that ARE properly covered by `.gitignore`, as well as
+ * sample/template env files (`.env.example`, `.env.sample`, `.env.template`),
+ * should be skipped by secret rules to prevent false positives.
  */
 export function shouldSkipSecretRule(file: WalkedFile): boolean {
+  if (isEnvTemplateFileName(file.fileName)) {
+    return true;
+  }
   return file.isEnvFile && file.isGitIgnored;
 }
 

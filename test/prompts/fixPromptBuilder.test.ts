@@ -307,8 +307,8 @@ describe('buildMasterFixPrompt', () => {
       await writeVulnerableWorkspace(REPO_ROOT, tmpBase, secrets);
 
       const vulnResult = await scanWorkspace(tmpBase);
-      assert.equal(vulnResult.ruleCount, 21);
-      assert.ok(vulnResult.findings.length >= 21);
+      assert.equal(vulnResult.ruleCount, 24);
+      assert.ok(vulnResult.findings.length >= 24);
 
       const masterPrompt = buildMasterFixPrompt(vulnResult);
 

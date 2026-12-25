@@ -25,6 +25,8 @@ function mapSeverity(severity: Severity): vscode.DiagnosticSeverity {
     case 'high':
     case 'medium':
       return vscode.DiagnosticSeverity.Warning;
+    case 'info':
+      return vscode.DiagnosticSeverity.Information;
   }
 }
 
@@ -171,6 +173,34 @@ export class DiagnosticsManager implements vscode.Disposable {
       fileUri,
       entries.map((entry) => entry.diagnostic)
     );
+
+    return this.getScoreBreakdown();
+  }
+
+  /**
+   * Remove diagnostics and tracked findings for a deleted or excluded file URI
+   * (including any tracked children when `uri` is a deleted directory).
+   */
+  removeUri(uri: vscode.Uri): ScoreBreakdown {
+    const key = toUriKey(uri);
+    const prefix = key.endsWith('/') ? key : `${key}/`;
+    const toRemove: string[] = [];
+
+    for (const trackedKey of this.urisByKey.keys()) {
+      if (trackedKey === key || trackedKey.startsWith(prefix)) {
+        toRemove.push(trackedKey);
+      }
+    }
+
+    for (const removeKey of toRemove) {
+      const trackedUri = this.urisByKey.get(removeKey);
+      if (trackedUri) {
+        this.collection.delete(trackedUri);
+      }
+      this.findingsByUri.delete(removeKey);
+      this.entriesByUri.delete(removeKey);
+      this.urisByKey.delete(removeKey);
+    }
 
     return this.getScoreBreakdown();
   }

@@ -1,9 +1,11 @@
+import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import { buildFixPrompt, redactSecrets } from '../prompts/fixPromptBuilder';
 import { ALL_RULES } from '../rules';
 import type {
   Finding,
   Rule,
+  RuleMatch,
   ScanOptions,
   ScanResult,
   ScoreBreakdown,
@@ -12,6 +14,8 @@ import type {
   WorkspaceContext,
 } from '../types';
 import { readSingleFile, walkWorkspace, type WalkOptions } from './fileWalker';
+import { extractNotebookVirtualBlocks } from './notebook';
+import { applyInlineSuppressions } from './suppression';
 
 const MAX_SNIPPET_LENGTH = 240;
 
@@ -20,23 +24,39 @@ export const SEVERITY_PENALTIES: Readonly<Record<Severity, number>> = {
   critical: 20,
   high: 10,
   medium: 4,
+  info: 0,
 };
 
 const SEVERITY_ORDER: Readonly<Record<Severity, number>> = {
   critical: 0,
   high: 1,
   medium: 2,
+  info: 3,
 };
+
+/** Build a collision-free deterministic Finding ID safe across multi-root workspaces. */
+export function buildFindingId(
+  ruleId: string,
+  filePath: string,
+  relativePath: string,
+  line: number,
+  column: number
+): string {
+  const norm = process.platform === 'win32' ? filePath.toLowerCase() : filePath;
+  const hash = crypto.createHash('sha256').update(norm).digest('hex').slice(0, 8);
+  return `${ruleId}:${relativePath}#${hash}:${line}:${column}`;
+}
 
 /**
  * Calculate the 0–100 Launch Readiness Score from a list of findings.
- * Starts at 100 and subtracts 20 per critical, 10 per high, and 4 per medium finding,
- * floored at 0.
+ * Starts at 100 and subtracts 20 per critical, 10 per high, 4 per medium, and
+ * 0 per info finding, floored at 0.
  */
 export function calculateScore(findings: readonly Finding[]): ScoreBreakdown {
   let criticalCount = 0;
   let highCount = 0;
   let mediumCount = 0;
+  let infoCount = 0;
 
   for (const finding of findings) {
     switch (finding.severity) {
@@ -48,6 +68,9 @@ export function calculateScore(findings: readonly Finding[]): ScoreBreakdown {
         break;
       case 'medium':
         mediumCount++;
+        break;
+      case 'info':
+        infoCount++;
         break;
     }
   }
@@ -62,6 +85,7 @@ export function calculateScore(findings: readonly Finding[]): ScoreBreakdown {
     criticalCount,
     highCount,
     mediumCount,
+    ...(infoCount > 0 ? { infoCount } : {}),
     totalFindings: findings.length,
     penaltyPoints,
   };
@@ -155,19 +179,87 @@ function buildSafeSnippet(
   return `${redacted.slice(0, MAX_SNIPPET_LENGTH - 3)}...`;
 }
 
+function evaluateRuleWithNotebookChunks(
+  rule: Rule,
+  file: WalkedFile,
+  workspace: WorkspaceContext,
+  notebookBlocks: ReturnType<typeof extractNotebookVirtualBlocks>
+): RuleMatch[] {
+  const directMatches = rule.evaluate({ file, workspace });
+  if (rule.category !== 'secrets' || notebookBlocks.length === 0) {
+    return directMatches;
+  }
+
+  const seenSecrets = new Set<string>();
+  for (const m of directMatches) {
+    if (m.secretMatches) {
+      for (const s of m.secretMatches) {
+        seenSecrets.add(s);
+      }
+    }
+  }
+
+  const combined = [...directMatches];
+  for (const block of notebookBlocks) {
+    const virtualFile: WalkedFile = {
+      ...file,
+      content: block.text,
+      lines: block.text.split(/\r?\n/),
+    };
+    const virtualMatches = rule.evaluate({ file: virtualFile, workspace });
+    for (const vm of virtualMatches) {
+      const secrets = vm.secretMatches ?? [];
+      if (secrets.length > 0 && secrets.every((s) => seenSecrets.has(s))) {
+        continue;
+      }
+      for (const s of secrets) {
+        seenSecrets.add(s);
+      }
+      const mappedLine = Math.max(
+        1,
+        Math.min(file.lines.length, block.startLine + vm.line - 1)
+      );
+      const vLineText = virtualFile.lines[vm.line - 1] ?? block.text;
+      combined.push({
+        ...vm,
+        line: mappedLine,
+        endLine: mappedLine,
+        column: 1,
+        endColumn: Math.max(1, (file.lines[mappedLine - 1]?.length ?? 0) + 1),
+        snippet: vm.snippet ?? vLineText,
+      });
+    }
+  }
+
+  return combined;
+}
+
 function evaluateRulesOnFile(
   file: WalkedFile,
   workspace: WorkspaceContext,
   rules: readonly Rule[]
-): Finding[] {
+): { findings: Finding[]; ignoredCount: number } {
   const findings: Finding[] = [];
+  let ignoredCount = 0;
   const totalLines = Math.max(1, file.lines.length);
+  const notebookBlocks =
+    file.extension === '.ipynb' ? extractNotebookVirtualBlocks(file) : [];
 
-  // Execute all rules regardless of tier in Sprint 1
   for (const rule of rules) {
-    const matches = rule.evaluate({ file, workspace });
+    const rawMatches = evaluateRuleWithNotebookChunks(
+      rule,
+      file,
+      workspace,
+      notebookBlocks
+    );
+    const { active, ignoredCount: ruleIgnored } = applyInlineSuppressions(
+      file.lines,
+      rule.id,
+      rawMatches
+    );
+    ignoredCount += ruleIgnored;
 
-    for (const match of matches) {
+    for (const match of active) {
       const line = Math.max(1, Math.min(Math.floor(match.line), totalLines));
       const column = Math.max(1, Math.floor(match.column ?? 1));
       const endLine = Math.max(
@@ -182,6 +274,12 @@ function evaluateRulesOnFile(
 
       const rawSnippetSource = match.snippet ?? rawLineText;
       const safeSnippet = buildSafeSnippet(rawSnippetSource, match.secretMatches, column);
+
+      const effectiveSeverity = match.severity ?? rule.severity;
+      const effectiveTitle =
+        match.title && match.title.trim().length > 0
+          ? redactSecrets(match.title.trim(), match.secretMatches)
+          : rule.title;
 
       const effectiveExplanation =
         match.explanation && match.explanation.trim().length > 0
@@ -198,8 +296,13 @@ function evaluateRulesOnFile(
           ? redactSecrets(match.message.trim(), match.secretMatches)
           : effectiveExplanation;
 
+      const effectiveRule: Rule =
+        effectiveSeverity === rule.severity && effectiveTitle === rule.title
+          ? rule
+          : { ...rule, severity: effectiveSeverity, title: effectiveTitle };
+
       const fixPrompt = buildFixPrompt({
-        rule,
+        rule: effectiveRule,
         relativePath: file.relativePath,
         line,
         snippet: safeSnippet,
@@ -210,10 +313,10 @@ function evaluateRulesOnFile(
       });
 
       findings.push({
-        id: `${rule.id}:${file.relativePath}:${line}:${column}`,
+        id: buildFindingId(rule.id, file.absolutePath, file.relativePath, line, column),
         ruleId: rule.id,
-        title: rule.title,
-        severity: rule.severity,
+        title: effectiveTitle,
+        severity: effectiveSeverity,
         category: rule.category,
         tier: rule.tier,
         filePath: file.absolutePath,
@@ -231,7 +334,7 @@ function evaluateRulesOnFile(
     }
   }
 
-  return findings;
+  return { findings, ignoredCount };
 }
 
 function isRuleArray(value: readonly Rule[] | ScanOptions): value is readonly Rule[] {
@@ -253,6 +356,7 @@ function resolveScanArgs(rulesOrOptions?: readonly Rule[] | ScanOptions): {
     walkOptions: {
       maxFileSizeBytes: rulesOrOptions.maxFileSizeBytes,
       extraIgnoreDirs: rulesOrOptions.extraIgnoreDirs,
+      extraIgnoreGlobs: rulesOrOptions.extraIgnoreGlobs,
     },
   };
 }
@@ -272,8 +376,11 @@ export async function scanWorkspace(
   );
 
   const rawFindings: Finding[] = [];
+  let ignoredCount = 0;
   for (const file of files) {
-    rawFindings.push(...evaluateRulesOnFile(file, workspace, rules));
+    const evaluated = evaluateRulesOnFile(file, workspace, rules);
+    rawFindings.push(...evaluated.findings);
+    ignoredCount += evaluated.ignoredCount;
   }
 
   const findings = sortFindings(deduplicateFindings(rawFindings));
@@ -287,6 +394,7 @@ export async function scanWorkspace(
     filesScanned: files.length,
     filesSkipped,
     skipReasons,
+    ...(ignoredCount > 0 ? { ignoredCount } : {}),
     ruleCount: rules.length,
     findings,
     score,
@@ -332,8 +440,8 @@ export async function scanFile(
     };
   }
 
-  const rawFindings = evaluateRulesOnFile(file, workspace, rules);
-  const findings = sortFindings(deduplicateFindings(rawFindings));
+  const evaluated = evaluateRulesOnFile(file, workspace, rules);
+  const findings = sortFindings(deduplicateFindings(evaluated.findings));
   const score = calculateScore(findings);
 
   return {
@@ -345,6 +453,7 @@ export async function scanFile(
     filesScanned: 1,
     filesSkipped: 0,
     skipReasons: {},
+    ...(evaluated.ignoredCount > 0 ? { ignoredCount: evaluated.ignoredCount } : {}),
     ruleCount: rules.length,
     findings,
     score,

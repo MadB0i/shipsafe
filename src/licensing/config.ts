@@ -50,21 +50,17 @@ export const LICENSE_KEY_SECRET_STORAGE_KEY = 'shipsafe.pro.licenseKey.v1';
 export const OFFLINE_GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Resolves the configured Dodo product ID pin, returning `undefined` while
- * `DODO_PRODUCT_ID` still contains a `<PASTE_...>` placeholder.
+ * Resolves the configured Dodo product ID pin.
  */
 export function resolveExpectedProductId(
   rawProductId: string = DODO_PRODUCT_ID
 ): string | undefined {
   const trimmed = rawProductId.trim();
-  if (!trimmed || (trimmed.startsWith('<') && trimmed.endsWith('>'))) {
-    return undefined;
-  }
-  return trimmed;
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 /**
- * Optional Dodo Payments product ID pin. Once populated in {@link DODO_PRODUCT_ID},
- * activation strictly rejects license keys issued for any other product.
+ * Dodo Payments product ID pin. Activation strictly rejects license keys
+ * issued for any other product.
  */
 export const EXPECTED_PRODUCT_ID: string | undefined = resolveExpectedProductId();

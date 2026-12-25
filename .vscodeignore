@@ -4,11 +4,15 @@ out/**
 docs/**
 demo-app/**
 demo-fixture/**
-media/demo.mp4
 exports/**
 scripts/**
 .vscode/**
 .github/**
+media/demo.mp4
+media/hud-*.png
+media/telemetry-loop.gif
+media/logo-mark.svg
+AUDIT_REPORT.md
 tsconfig*.json
 esbuild.mjs
 *.vsix

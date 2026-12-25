@@ -36,6 +36,9 @@ export interface SyntheticSecrets {
   readonly jwtFallbackSecret: string;
   readonly huggingFaceToken: string;
   readonly huggingFaceTokenBody: string;
+  readonly awsSecretAccessKey: string;
+  readonly groqApiKey: string;
+  readonly mcpBraveApiKey: string;
   readonly rawSecretFragments: readonly string[];
 }
 
@@ -116,6 +119,9 @@ export function createSyntheticSecrets(): SyntheticSecrets {
   const jwtFallbackSecret = ['vuln', 'fallback', 'jwt', '99'].join('-');
   const huggingFaceTokenBody = ['Kz7mN2pQ', '9rS4tU6v', 'W1xY3zA8', 'bC5dE0fG2h'].join('');
   const huggingFaceToken = ['hf', huggingFaceTokenBody].join('_');
+  const awsSecretAccessKey = ['wJalrXUt', 'nFEMI/K7', 'MDENG/bP', 'xRfiCY99', 'REALKEY1'].join('');
+  const groqApiKey = ['gsk', '9K8mN7pQ6rS5tU4vW3xY2zA1bC0dE9fG'].join('_');
+  const mcpBraveApiKey = ['BSA', '9K8mN7pQ6rS5tU4vW3xY2zA1'].join('');
 
   const rawSecretFragments = [
     openaiProj,
@@ -149,6 +155,9 @@ export function createSyntheticSecrets(): SyntheticSecrets {
     jwtFallbackSecret,
     huggingFaceToken,
     huggingFaceTokenBody,
+    awsSecretAccessKey,
+    groqApiKey,
+    mcpBraveApiKey,
   ];
 
   return {
@@ -186,6 +195,9 @@ export function createSyntheticSecrets(): SyntheticSecrets {
     jwtFallbackSecret,
     huggingFaceToken,
     huggingFaceTokenBody,
+    awsSecretAccessKey,
+    groqApiKey,
+    mcpBraveApiKey,
     rawSecretFragments,
   };
 }
@@ -242,7 +254,9 @@ export function buildVulnerableSecretFiles(
       'const awsConfig = {',
       "  region: 'us-east-1',",
       `  accessKeyId: '${secrets.awsAccessKey}',`,
+      `  secretAccessKey: '${secrets.awsSecretAccessKey}',`,
       '};',
+      `const GROQ_KEY = '${secrets.groqApiKey}';`,
       '',
       `const GITHUB_AUTOMATION_PAT = '${secrets.githubClassicPat}';`,
       `const GITHUB_FINE_GRAINED_PAT = '${secrets.githubFineGrainedPat}';`,
@@ -297,6 +311,22 @@ export function buildVulnerableSecretFiles(
       'client = InferenceClient(token=HF_API_TOKEN)',
       '',
     ].join('\n'),
+
+    '.cursor/mcp.json': JSON.stringify(
+      {
+        mcpServers: {
+          brave: {
+            command: 'npx',
+            args: ['-y', '@modelcontextprotocol/server-brave-search'],
+            env: {
+              BRAVE_API_KEY: secrets.mcpBraveApiKey,
+            },
+          },
+        },
+      },
+      null,
+      2
+    ),
   };
 }
 

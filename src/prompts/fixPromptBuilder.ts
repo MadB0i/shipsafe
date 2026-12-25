@@ -1,3 +1,17 @@
+import {
+  ANTHROPIC_KEY_SOURCE,
+  AWS_KEY_SOURCE,
+  DISCORD_BOT_TOKEN_SOURCE,
+  GOOGLE_API_KEY_SOURCE,
+  HUGGINGFACE_TOKEN_SOURCE,
+  JWT_SOURCE,
+  OPENAI_KEY_SOURCE,
+  PLATFORM_TOKEN_SPECS,
+  SLACK_TOKEN_SOURCE,
+  SLACK_WEBHOOK_SOURCE,
+  STRIPE_REDACT_SOURCE,
+  scanDbUris,
+} from '../rules/patterns';
 import { getRuleById } from '../rules';
 import {
   formatIncompleteCoverageText,
@@ -42,8 +56,16 @@ const KNOWN_SAFE_PREFIXES: readonly string[] = [
   'xoxs-',
   'sb_secret_',
   'sbp_',
+  'whsec_',
   'npm_',
   'hf_',
+  're_',
+  'r8_',
+  'gsk_',
+  'sk-or-v1-',
+  'vca_',
+  'vcp_',
+  'vercel_',
   'SG.',
   'AIza',
   'AKIA',
@@ -53,66 +75,176 @@ const KNOWN_SAFE_PREFIXES: readonly string[] = [
   'sk-',
 ];
 
-const DB_URI_REGEX =
-  /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?|mssql|cockroachdb):\/\/[^:\s\/'"`]+:)([^\s\/'"`]+)(@[^@\s'"`]+)/gi;
+const SLACK_WEBHOOK_REGEX = new RegExp(SLACK_WEBHOOK_SOURCE, 'gi');
 
-const SLACK_WEBHOOK_REGEX =
-  /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*/gi;
+const DISCORD_WEBHOOK_REGEX = new RegExp(
+  '(https:\\/\\/(?:ptb\\.|canary\\.)?discord(?:app)?\\.com\\/api\\/webhooks\\/)\\d+\\/[A-Za-z0-9_-]+(?:\\?[^\\s\'"`<>\\)\\],;]*)?',
+  'gi'
+);
 
-const DISCORD_WEBHOOK_REGEX =
-  /(https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/)\d+\/[A-Za-z0-9_-]+/gi;
+const MULTILINE_DB_URI_CONCAT_REGEX =
+  /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?|mssql|cockroachdb):\/\/[^:\s'"`]+:)(['"`]\s*\+\s*(?:\r?\n\s*)?['"`]?)([^@\s'"`]+)(@[^@\s'"`<>\)\],;]+)/gi;
 
-const PEM_BLOCK_REGEX =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{0,16384}?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+const GENERIC_SECRET_KV_REGEX =
+  /((?:['"`])?\b(?:AWS_SECRET_ACCESS_KEY|aws_secret_access_key|secretAccessKey|secret_access_key|client[_-]?secret|api[_-]?secret|webhook[_-]?secret|private[_-]?key|password|passwd|auth[_-]?token|access[_-]?token)\b(?:['"`])?\s*(?::|=(?!=))\s*)(?:(['"`])([^'"`\r\n]{6,})\2|([^\s#;,)}\]\r\n'"]{8,}))/gi;
 
-const PEM_INLINE_REGEX = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[^\r\n]*/g;
+const SAFE_KV_VALUE_RE =
+  /^(?:process\.env\b|import\.meta\.env\b|os\.environ\b|os\.getenv\b|\$\{|\$[A-Za-z_]|<[A-Za-z0-9_ .-]+>|\{\{[^}]+\}\}|your[_-]|changeme|change[_-]?me|placeholder|example|dummy|sample|fake|redacted|\*\*\*REDACTED\*\*\*|\[REDACTED|true$|false$|null$|undefined$)/i;
+
+const PEM_BEGIN_MARKER_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g;
+const PEM_BASE64_LINE_RE = /^[A-Za-z0-9+/=_\-\\]{12,}$/;
+
+function redactDbUrisInText(text: string): string {
+  const matches = scanDbUris(text);
+  if (matches.length === 0) {
+    return text;
+  }
+  let out = '';
+  let cursor = 0;
+  for (const m of matches) {
+    if (m.password === '***REDACTED***') {
+      continue;
+    }
+    out += text.slice(cursor, m.passwordStartIndex);
+    out += '***REDACTED***';
+    cursor = m.passwordEndIndex;
+  }
+  if (cursor === 0) {
+    return text;
+  }
+  return out + text.slice(cursor);
+}
+
+/**
+ * Linear-time PEM private key redactor with NO length cap.
+ * Redacts both terminated blocks (`BEGIN ... END`) of any size and unterminated
+ * blocks by consuming contiguous base64 body lines following the BEGIN header.
+ */
+function redactPemBlocks(text: string): string {
+  if (!text.includes('-----BEGIN')) {
+    return text;
+  }
+
+  let out = '';
+  let cursor = 0;
+  PEM_BEGIN_MARKER_RE.lastIndex = 0;
+
+  let m: RegExpExecArray | null;
+  while ((m = PEM_BEGIN_MARKER_RE.exec(text)) !== null) {
+    if (m.index < cursor) {
+      continue;
+    }
+    const start = m.index;
+    const afterBegin = start + m[0].length;
+    const keyLabel = m[0].slice('-----BEGIN '.length, -'-----'.length);
+    const exactEndMarker = `-----END ${keyLabel}-----`;
+
+    // Prefer matching END marker of the same key type anywhere ahead (no 16KB limit)
+    let endIdx = text.indexOf(exactEndMarker, afterBegin);
+    let endMarkerLen = exactEndMarker.length;
+
+    if (endIdx === -1) {
+      // Fallback: match any generic PRIVATE KEY end marker before the next BEGIN marker
+      const genericEndIdx = text.indexOf('-----END ', afterBegin);
+      if (genericEndIdx !== -1) {
+        const closingDashes = text.indexOf('-----', genericEndIdx + 9);
+        if (closingDashes !== -1) {
+          endIdx = genericEndIdx;
+          endMarkerLen = closingDashes + 5 - genericEndIdx;
+        }
+      }
+    }
+
+    const nextBeginIdx = text.indexOf('-----BEGIN ', afterBegin);
+    if (endIdx !== -1 && (nextBeginIdx === -1 || endIdx < nextBeginIdx)) {
+      out += text.slice(cursor, start) + '[REDACTED_PRIVATE_KEY]';
+      cursor = endIdx + endMarkerLen;
+      PEM_BEGIN_MARKER_RE.lastIndex = cursor;
+      continue;
+    }
+
+    // Unterminated PEM block: redact through end of line + contiguous base64 body lines
+    let blockEnd = text.indexOf('\n', afterBegin);
+    if (blockEnd === -1) {
+      blockEnd = text.length;
+    } else {
+      let lineStart = blockEnd + 1;
+      while (lineStart < text.length) {
+        const nlIdx = text.indexOf('\n', lineStart);
+        const lineEnd = nlIdx === -1 ? text.length : nlIdx;
+        const trimmedLine = text.slice(lineStart, lineEnd).replace(/\r$/, '').trim();
+        if (trimmedLine.length === 0) {
+          break;
+        }
+        const cleanedLine = trimmedLine.replace(/['"`]?[,;)\]}]*$/, '');
+        if (!PEM_BASE64_LINE_RE.test(cleanedLine) && !/^(?:Proc-Type|DEK-Info|Version|Comment)\s*:/i.test(trimmedLine)) {
+          break;
+        }
+        blockEnd = lineEnd;
+        if (nlIdx === -1) {
+          break;
+        }
+        lineStart = nlIdx + 1;
+      }
+    }
+
+    out += text.slice(cursor, start) + '[REDACTED_PRIVATE_KEY]';
+    cursor = blockEnd;
+    PEM_BEGIN_MARKER_RE.lastIndex = cursor;
+  }
+
+  return cursor === 0 ? text : out + text.slice(cursor);
+}
 
 const PATTERN_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string | ((...args: string[]) => string)]> = [
-  // 1. Database / broker URI credentials
-  [
-    DB_URI_REGEX,
-    (_full: string, prefix: string, password: string, hostPart: string) =>
-      password === '***REDACTED***' ? `${prefix}${password}${hostPart}` : `${prefix}***REDACTED***${hostPart}`,
-  ],
-
-  // 2. Slack & Discord webhook URLs
+  // 1. Slack & Discord webhook URLs (strip query strings too)
   [SLACK_WEBHOOK_REGEX, 'https://hooks.slack.com/services/***REDACTED***'],
   [DISCORD_WEBHOOK_REGEX, '$1***REDACTED***'],
 
-  // 3. Anthropic API keys
-  [/(?<![A-Za-z0-9_-])sk-ant-(?:api\d{2}-)?[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-])/g, 'sk-ant-***REDACTED***'],
+  // 2. Anthropic API keys
+  [new RegExp(ANTHROPIC_KEY_SOURCE, 'g'), 'sk-ant-***REDACTED***'],
 
-  // 4. OpenAI API keys (modern prefixed and legacy)
+  // 3. OpenAI API keys (modern prefixed and legacy)
   [/(?<![A-Za-z0-9_-])sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-])/g, 'sk-$1-***REDACTED***'],
-  [/(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g, 'sk-***REDACTED***'],
+  [new RegExp(OPENAI_KEY_SOURCE, 'g'), (full: string) => (full.startsWith('sk-proj-') ? 'sk-proj-***REDACTED***' : full.startsWith('sk-svcacct-') ? 'sk-svcacct-***REDACTED***' : full.startsWith('sk-admin-') ? 'sk-admin-***REDACTED***' : 'sk-***REDACTED***')],
 
-  // 5. Stripe secret/restricted/webhook keys
-  [/(?<![A-Za-z0-9_])([rs]k_(?:live|test)_)[A-Za-z0-9]{10,}(?![A-Za-z0-9_])/g, '$1***REDACTED***'],
+  // 4. Stripe secret/restricted/webhook keys (allows trailing '_' segments)
+  [new RegExp(STRIPE_REDACT_SOURCE, 'g'), '$1***REDACTED***'],
   [/(?<![A-Za-z0-9_])whsec_[A-Za-z0-9]{12,}(?![A-Za-z0-9_])/g, 'whsec_***REDACTED***'],
 
-  // 6. AWS Access Key IDs
+  // 5. AWS Access Key IDs
   [/(?<![A-Za-z0-9_])(AKIA|ASIA|AROA|AIDA)[A-Z0-9]{16}(?![A-Za-z0-9_])/g, '$1***REDACTED***'],
+  [new RegExp(AWS_KEY_SOURCE, 'g'), 'AKIA***REDACTED***'],
 
-  // 7. Google API keys
-  [/(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{25,}(?![A-Za-z0-9_-])/g, 'AIza***REDACTED***'],
+  // 6. Google API keys
+  [new RegExp(GOOGLE_API_KEY_SOURCE, 'g'), 'AIza***REDACTED***'],
 
-  // 8. GitHub tokens
+  // 7. GitHub tokens
   [/(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}(?![A-Za-z0-9_-])/g, 'github_pat_***REDACTED***'],
   [/(?<![A-Za-z0-9_-])(gh[pousr])_[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g, '$1_***REDACTED***'],
 
-  // 9. Slack API tokens
-  [/(?<![A-Za-z0-9_-])(xox[baprs])-[A-Za-z0-9-]{10,}(?![A-Za-z0-9_-])/g, '$1-***REDACTED***'],
+  // 8. Slack API tokens
+  [new RegExp(SLACK_TOKEN_SOURCE, 'g'), (full: string) => `${full.slice(0, 5)}***REDACTED***`],
 
-  // 10. JWTs (must run before generic Discord bot token matching)
-  [/(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}(?![A-Za-z0-9_-])/g, 'eyJ***REDACTED***'],
+  // 9. JWTs (must run before generic Discord bot token matching)
+  [new RegExp(JWT_SOURCE, 'g'), 'eyJ***REDACTED***'],
 
-  // 11. Discord bot tokens (3 base64/url-safe segments)
-  [/(?<![A-Za-z0-9_-])[MNO][A-Za-z0-9_-]{22,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{25,}(?![A-Za-z0-9_-])/g, '***REDACTED_DISCORD_TOKEN***'],
+  // 10. Discord bot tokens (3 base64/url-safe segments)
+  [new RegExp(DISCORD_BOT_TOKEN_SOURCE, 'g'), '***REDACTED_DISCORD_TOKEN***'],
 
-  // 12. Other common developer platform tokens
+  // 11. Supabase, Hugging Face, and modern AI/SaaS platform tokens
   [/(?<![A-Za-z0-9_-])(sb_secret_|sbp_|npm_|hf_)[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g, '$1***REDACTED***'],
+  [new RegExp(HUGGINGFACE_TOKEN_SOURCE, 'g'), 'hf_***REDACTED***'],
+  ...PLATFORM_TOKEN_SPECS.map(
+    (spec): readonly [RegExp, string] => [
+      new RegExp(spec.source, 'g'),
+      `${spec.prefix}***REDACTED***`,
+    ]
+  ),
   [/(?<![A-Za-z0-9_-])SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g, 'SG.***REDACTED***'],
-  [/\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi, 'Bearer ***REDACTED***'],
+
+  // 12. Bearer tokens (tightened threshold to 12+ chars to catch shorter live tokens)
+  [/\bBearer\s+(?!\*\*\*REDACTED\*\*\*)(?=[A-Za-z0-9._~+/-]*[A-Za-z0-9])[A-Za-z0-9._~+/-]{12,}=*/gi, 'Bearer ***REDACTED***'],
 ];
 
 function isAlreadyRedacted(value: string): boolean {
@@ -128,11 +260,7 @@ function maskExplicitSecret(secret: string): string {
     return '[REDACTED_PRIVATE_KEY]';
   }
 
-  const dbRedacted = secret.replace(
-    DB_URI_REGEX,
-    (_full: string, prefix: string, _password: string, hostPart: string) =>
-      `${prefix}***REDACTED***${hostPart}`
-  );
+  const dbRedacted = redactDbUrisInText(secret);
   if (dbRedacted !== secret) {
     return dbRedacted;
   }
@@ -188,12 +316,15 @@ export function redactSecrets(text: string, explicitSecrets?: readonly string[])
     }
   }
 
-  if (output.includes('-----BEGIN')) {
-    if (output.includes('-----END')) {
-      output = output.replace(PEM_BLOCK_REGEX, '[REDACTED_PRIVATE_KEY]');
-    }
-    output = output.replace(PEM_INLINE_REGEX, '[REDACTED_PRIVATE_KEY]');
-  }
+  output = redactPemBlocks(output);
+  output = redactDbUrisInText(output);
+  output = output.replace(
+    MULTILINE_DB_URI_CONCAT_REGEX,
+    (_full: string, prefix: string, concatOp: string, password: string, hostPart: string) =>
+      password === '***REDACTED***'
+        ? `${prefix}${concatOp}${password}${hostPart}`
+        : `${prefix}${concatOp}***REDACTED***${hostPart}`
+  );
 
   for (const [pattern, replacement] of PATTERN_REPLACEMENTS) {
     if (typeof replacement === 'string') {
@@ -203,6 +334,26 @@ export function redactSecrets(text: string, explicitSecrets?: readonly string[])
     }
   }
 
+  output = output.replace(
+    GENERIC_SECRET_KV_REGEX,
+    (
+      full: string,
+      prefix: string,
+      quote: string | undefined,
+      quotedVal: string | undefined,
+      unquotedVal: string | undefined
+    ) => {
+      const val = quotedVal ?? unquotedVal ?? '';
+      if (!val || SAFE_KV_VALUE_RE.test(val)) {
+        return full;
+      }
+      if (quote) {
+        return `${prefix}${quote}***REDACTED***${quote}`;
+      }
+      return `${prefix}***REDACTED***`;
+    }
+  );
+
   return output;
 }
 
@@ -210,9 +361,10 @@ const SEVERITY_ORDER: Readonly<Record<Severity, number>> = {
   critical: 0,
   high: 1,
   medium: 2,
+  info: 3,
 };
 
-const SEVERITY_SECTIONS: readonly Severity[] = ['critical', 'high', 'medium'];
+const SEVERITY_SECTIONS: readonly Severity[] = ['critical', 'high', 'medium', 'info'];
 
 /**
  * Choose a Markdown code fence that cannot collide with backticks inside `content`.

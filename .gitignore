@@ -159,6 +159,9 @@ vite.config.ts.timestamp-*
 # Local generated demo workspace (npm run generate:demo)
 demo-app/
 
+# Local audit notes
+AUDIT_REPORT.md
+
 # Packaged VSIX artifacts
 *.vsix
 

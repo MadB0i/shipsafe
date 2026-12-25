@@ -30,6 +30,7 @@ export interface ShipSafeSidebarHandlers {
   readonly onScanWorkspace: () => Promise<void> | void;
   readonly onOpenFinding: (payload: OpenFindingPayload) => Promise<void> | void;
   readonly onCopyFixPrompt: (findingId: string) => Promise<void> | void;
+  readonly onIgnoreFinding?: (findingId: string) => Promise<void> | void;
   readonly onCopyAllFixPrompts: () => Promise<void> | void;
   readonly onExportReport: () => Promise<void> | void;
   readonly onActivateLicense?: () => Promise<void> | void;
@@ -47,6 +48,7 @@ export interface SidebarScanUpdateOptions {
   readonly filesScanned?: number;
   readonly filesSkipped?: number;
   readonly skipReasons?: SkipReasonCounts;
+  readonly ignoredCount?: number;
   readonly durationMs?: number;
   readonly scannedAt?: string;
 }
@@ -110,6 +112,7 @@ export function isWebviewMessage(value: unknown): value is WebviewToSidebarMessa
     case 'installPreCommitHook':
       return true;
     case 'copyFixPrompt':
+    case 'ignoreFinding':
       return isNonEmptyString(candidate.findingId);
     case 'openFinding':
       return (
@@ -346,6 +349,9 @@ export class ShipSafeSidebarProvider
       ...(options.skipReasons ?? result.skipReasons
         ? { skipReasons: options.skipReasons ?? result.skipReasons }
         : {}),
+      ...(options.ignoredCount ?? result.ignoredCount
+        ? { ignoredCount: options.ignoredCount ?? result.ignoredCount }
+        : {}),
       durationMs: options.durationMs ?? result.durationMs,
       scannedAt: options.scannedAt ?? result.scannedAt,
       score: { ...score },
@@ -418,6 +424,13 @@ export class ShipSafeSidebarProvider
         this.invokeHandler('copyFixPrompt', () =>
           this.handlers.onCopyFixPrompt(rawMessage.findingId)
         );
+        break;
+      case 'ignoreFinding':
+        if (this.handlers.onIgnoreFinding) {
+          this.invokeHandler('ignoreFinding', () =>
+            this.handlers.onIgnoreFinding!(rawMessage.findingId)
+          );
+        }
         break;
       case 'copyAllFixPrompts':
         this.invokeHandler('copyAllFixPrompts', () =>

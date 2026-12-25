@@ -54,6 +54,7 @@ export interface SidebarDashboardState {
   readonly filesScanned: number;
   readonly filesSkipped?: number;
   readonly skipReasons?: SkipReasonCounts;
+  readonly ignoredCount?: number;
   readonly durationMs: number;
   readonly scannedAt?: string;
   readonly score: ScoreBreakdown;
@@ -79,6 +80,7 @@ export type WebviewToSidebarMessage =
       readonly endColumn?: number;
     }
   | { readonly type: 'copyFixPrompt'; readonly findingId: string }
+  | { readonly type: 'ignoreFinding'; readonly findingId: string }
   | { readonly type: 'copyAllFixPrompts' }
   | { readonly type: 'exportReport' }
   | { readonly type: 'activateLicense' }

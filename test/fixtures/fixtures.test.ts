@@ -29,19 +29,19 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const VULNERABLE_MISCONFIG_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'vulnerable');
 const SAFE_FIXTURE_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'safe');
 
-const ALL_21_RULE_IDS = ALL_RULES.map((r) => r.id).sort();
+const ALL_24_RULE_IDS = ALL_RULES.map((r) => r.id).sort();
 
-function assertAll21RulesAndNoSecretLeaks(result: ScanResult, secrets: SyntheticSecrets): void {
-  assert.equal(result.ruleCount, 21);
+function assertAll24RulesAndNoSecretLeaks(result: ScanResult, secrets: SyntheticSecrets): void {
+  assert.equal(result.ruleCount, 24);
   const detectedRuleIds = Array.from(new Set(result.findings.map((f) => f.ruleId))).sort();
 
-  for (const expectedId of ALL_21_RULE_IDS) {
+  for (const expectedId of ALL_24_RULE_IDS) {
     assert.ok(
       detectedRuleIds.includes(expectedId),
       `Expected vulnerable fixture scan to trigger ${expectedId}. Detected: ${detectedRuleIds.join(', ')}`
     );
   }
-  assert.deepEqual(detectedRuleIds, ALL_21_RULE_IDS);
+  assert.deepEqual(detectedRuleIds, ALL_24_RULE_IDS);
 
   for (const finding of result.findings) {
     const rule = getRuleById(finding.ruleId);
@@ -114,7 +114,7 @@ describe('ShipSafe fixture integration suite (vulnerable vs safe)', () => {
 
   it('detects all 21 rules in dynamically generated vulnerable fixtures without leaking any raw secret', async () => {
     const generatedResult = await scanWorkspace(tempVulnerableDir);
-    assertAll21RulesAndNoSecretLeaks(generatedResult, secrets);
+    assertAll24RulesAndNoSecretLeaks(generatedResult, secrets);
     assert.equal(generatedResult.score.score, 0);
 
     // Checked-in non-secret misconfig fixtures also trigger SS-CFG-003..010 directly

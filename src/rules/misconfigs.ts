@@ -17,7 +17,10 @@ import {
 } from './helpers';
 
 const CLIENT_SECRET_ENV_RE =
-  /\b((?:NEXT_PUBLIC_|VITE_)[A-Z0-9_]*(?:SECRET|PRIVATE|SERVICE_ROLE|API_SECRET|DB_PASS|ADMIN)[A-Z0-9_]*)\b/g;
+  /\b((?:NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|NUXT_PUBLIC_|PUBLIC_)[A-Z0-9_]*(?:SECRET|PRIVATE|SERVICE_ROLE|API_SECRET|DB_PASS|ADMIN)[A-Z0-9_]*)\b/g;
+
+const NON_SECRET_ENV_SUFFIX_RE =
+  /_(?:URL|URI|EMAIL|HOST|PORT|DOMAIN|ORIGIN|ENDPOINT|PATH|NAME|ID|ENABLED|FLAG|LABEL|TITLE|MODE|REGION)$/;
 
 const DOTENV_ASSIGNMENT_RE = /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/;
 
@@ -630,6 +633,9 @@ export const clientExposedEnvVarRule: Rule = {
 
     for (const m of matchAllSafe(masked, CLIENT_SECRET_ENV_RE)) {
       const varName = m[1];
+      if (NON_SECRET_ENV_SUFFIX_RE.test(varName)) {
+        continue;
+      }
       const loc = offsetRangeToLocation(ctx.file, m.index, m.index + varName.length);
       const dedupKey = `${loc.line}\0${varName}`;
       if (seenLineVar.has(dedupKey)) {
@@ -954,6 +960,52 @@ export const dynamicXssSinkRule: Rule = {
   },
 };
 
+function isMethodDefinition(text: string, callStartOffset: number, openParenIdx: number): boolean {
+  const prevChar = prevNonWhitespaceChar(text, callStartOffset);
+  if (prevChar !== '{' && prevChar !== ',' && prevChar !== ';' && prevChar !== '}') {
+    // Could still be a class method right after newline or access modifier
+    const prevWord = previousWordBefore(text, callStartOffset);
+    if (
+      prevWord !== 'public' &&
+      prevWord !== 'private' &&
+      prevWord !== 'protected' &&
+      prevWord !== 'static' &&
+      prevWord !== 'async' &&
+      prevWord !== 'override' &&
+      prevWord !== 'abstract'
+    ) {
+      // Check if line starts directly with optional whitespace + ident(
+      let lineStart = callStartOffset;
+      while (lineStart > 0 && text[lineStart - 1] !== '\n') {
+        lineStart--;
+      }
+      const prefixOnLine = text.slice(lineStart, callStartOffset).trim();
+      if (prefixOnLine.length > 0) {
+        return false;
+      }
+    }
+  }
+  const argsBlock = extractBalancedBlock(text, openParenIdx, '(', ')');
+  if (!argsBlock) {
+    return false;
+  }
+  let afterIdx = argsBlock.endIndex + 1;
+  while (afterIdx < text.length && /\s/.test(text[afterIdx])) {
+    afterIdx++;
+  }
+  if (text[afterIdx] === '{') {
+    return true;
+  }
+  // TypeScript return type annotation before method body: `eval(x): string {`
+  if (text[afterIdx] === ':') {
+    const rest = text.slice(afterIdx + 1, Math.min(text.length, afterIdx + 120));
+    if (/^[^{;\r\n]+\{/.test(rest)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** SS-CFG-007: Arbitrary Code Execution via eval() or new Function() */
 export const arbitraryCodeExecutionRule: Rule = {
   id: 'SS-CFG-007',
@@ -979,6 +1031,10 @@ export const arbitraryCodeExecutionRule: Rule = {
       }
       const prevWord = previousWordBefore(codeOnlyMasked, m.index);
       if (prevWord === 'function' || prevWord === 'def') {
+        continue;
+      }
+      const openParenIdx = m.index + m[0].length - 1;
+      if (isMethodDefinition(codeOnlyMasked, m.index, openParenIdx)) {
         continue;
       }
       const loc = offsetRangeToLocation(ctx.file, m.index, m.index + m[0].length);
