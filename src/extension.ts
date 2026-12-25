@@ -137,12 +137,36 @@ function isPathInsideDirectory(targetPath: string, rootDir: string): boolean {
 }
 
 function isRealPathInsideDirectory(targetPath: string, rootDir: string): boolean {
+  let realRoot: string;
   try {
-    const realTarget = fs.realpathSync(targetPath);
-    const realRoot = fs.realpathSync(rootDir);
-    return isPathInsideDirectory(realTarget, realRoot);
+    realRoot = fs.realpathSync(rootDir);
   } catch {
     return false;
+  }
+
+  try {
+    const realTarget = fs.realpathSync(targetPath);
+    return isPathInsideDirectory(realTarget, realRoot);
+  } catch {
+    // Target leaf may not exist yet: resolve deepest existing ancestor to catch parent symlinks.
+    const resolvedTarget = path.resolve(targetPath);
+    let cursor = resolvedTarget;
+    const suffix: string[] = [];
+    while (true) {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) {
+        return false;
+      }
+      suffix.unshift(path.basename(cursor));
+      cursor = parent;
+      try {
+        const realAncestor = fs.realpathSync(cursor);
+        const reconstructed = path.join(realAncestor, ...suffix);
+        return isPathInsideDirectory(reconstructed, realRoot);
+      } catch {
+        // Keep walking up
+      }
+    }
   }
 }
 
@@ -981,7 +1005,7 @@ class ShipSafeExtensionController implements vscode.Disposable {
     } else {
       const folders = getLocalWorkspaceFolders();
       const insideWorkspace = folders.some((folder) =>
-        isPathInsideDirectory(requestedPath, folder.uri.fsPath)
+        isRealPathInsideDirectory(requestedPath, folder.uri.fsPath)
       );
       if (!insideWorkspace) {
         this.logLine(

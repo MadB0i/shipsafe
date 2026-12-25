@@ -58,7 +58,6 @@ const KNOWN_SAFE_PREFIXES: readonly string[] = [
   'xoxs-',
   'sb_secret_',
   'sbp_',
-  'whsec_',
   'npm_',
   'hf_',
   're_',
@@ -145,6 +144,10 @@ function redactPemBlocks(text: string): string {
 
   let out = '';
   let cursor = 0;
+  const hasAnyEnd = text.includes('-----END ');
+  let lastGenericEndIdx = -2; // -2 = unsearched, -1 = none left
+  let lastNextBeginIdx = -2;
+  const exactEndCache = new Map<string, number>();
   PEM_BEGIN_MARKER_RE.lastIndex = 0;
 
   let m: RegExpExecArray | null;
@@ -157,24 +160,39 @@ function redactPemBlocks(text: string): string {
     const keyLabel = m[0].slice('-----BEGIN '.length, -'-----'.length);
     const exactEndMarker = `-----END ${keyLabel}-----`;
 
-    // Prefer matching END marker of the same key type anywhere ahead (no 16KB limit)
-    let endIdx = text.indexOf(exactEndMarker, afterBegin);
+    // Prefer matching END marker of the same key type anywhere ahead (cached to stay O(n))
+    let endIdx = -1;
     let endMarkerLen = exactEndMarker.length;
 
-    if (endIdx === -1) {
-      // Fallback: match any generic PRIVATE KEY end marker before the next BEGIN marker
-      const genericEndIdx = text.indexOf('-----END ', afterBegin);
-      if (genericEndIdx !== -1) {
-        const closingDashes = text.indexOf('-----', genericEndIdx + 9);
-        if (closingDashes !== -1) {
-          endIdx = genericEndIdx;
-          endMarkerLen = closingDashes + 5 - genericEndIdx;
+    if (hasAnyEnd) {
+      let cachedExact = exactEndCache.get(exactEndMarker);
+      if (cachedExact === undefined) {
+        cachedExact = text.indexOf(exactEndMarker, afterBegin);
+        exactEndCache.set(exactEndMarker, cachedExact);
+      } else if (cachedExact !== -1 && cachedExact < afterBegin) {
+        cachedExact = text.indexOf(exactEndMarker, afterBegin);
+        exactEndCache.set(exactEndMarker, cachedExact);
+      }
+      endIdx = cachedExact;
+
+      if (endIdx === -1) {
+        if (lastGenericEndIdx === -2 || (lastGenericEndIdx !== -1 && lastGenericEndIdx < afterBegin)) {
+          lastGenericEndIdx = text.indexOf('-----END ', afterBegin);
+        }
+        if (lastGenericEndIdx !== -1) {
+          const closingDashes = text.indexOf('-----', lastGenericEndIdx + 9);
+          if (closingDashes !== -1) {
+            endIdx = lastGenericEndIdx;
+            endMarkerLen = closingDashes + 5 - lastGenericEndIdx;
+          }
         }
       }
     }
 
-    const nextBeginIdx = text.indexOf('-----BEGIN ', afterBegin);
-    if (endIdx !== -1 && (nextBeginIdx === -1 || endIdx < nextBeginIdx)) {
+    if (lastNextBeginIdx === -2 || (lastNextBeginIdx !== -1 && lastNextBeginIdx < afterBegin)) {
+      lastNextBeginIdx = text.indexOf('-----BEGIN ', afterBegin);
+    }
+    if (endIdx !== -1 && (lastNextBeginIdx === -1 || endIdx < lastNextBeginIdx)) {
       out += text.slice(cursor, start) + '[REDACTED_PRIVATE_KEY]';
       cursor = endIdx + endMarkerLen;
       PEM_BEGIN_MARKER_RE.lastIndex = cursor;

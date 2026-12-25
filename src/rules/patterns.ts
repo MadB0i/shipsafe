@@ -257,7 +257,8 @@ export function scanDbUris(text: string): ParsedDbUriMatch[] {
 
     let end: number;
     if (uriStart < cachedRunEnd) {
-      end = cachedRunEnd;
+      // Skip overlapping scheme markers inside an already-scanned unbroken token (keeps O(n))
+      continue;
     } else {
       end = afterScheme;
       while (end < text.length && !isUriStopChar(text[end])) {

@@ -2,7 +2,7 @@
   "name": "shipsafe-security",
   "displayName": "ShipSafe — Local Security Scanner",
   "description": "Local-first, zero-telemetry VS Code & Cursor security scanner (24 rules) with secret-redacted AI fix prompts, inline diagnostics, hover actions, suppression, and a Git pre-commit guard.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "shipsafe",
   "license": "MIT",
   "icon": "media/icon.png",

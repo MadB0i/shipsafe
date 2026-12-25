@@ -265,16 +265,149 @@ function getLineWindow(text: string, offset: number, radiusLines: number): strin
 }
 
 function stripOuterParens(expr: string): string {
-  let current = expr.trim();
-  while (current.startsWith('(') && current.endsWith(')')) {
-    const inner = extractBalancedBlock(current, 0, '(', ')');
-    if (inner && inner.endIndex === current.length - 1) {
-      current = inner.content.trim();
+  const trimmed = expr.trim();
+  const len = trimmed.length;
+  if (len < 2 || trimmed.charCodeAt(0) !== 40 || trimmed.charCodeAt(len - 1) !== 41) {
+    return trimmed;
+  }
+
+  // O(n) time, O(1) memory: walk leading '(' and trailing ')' runs inward,
+  // then scan the interior once tracking minimum paren depth.
+  let maxPairs = 0;
+  let l = 0;
+  let r = len - 1;
+  let interiorStart = 0;
+  let interiorEnd = len;
+
+  while (l < r) {
+    while (l < r && trimmed.charCodeAt(l) <= 32) l++;
+    while (r > l && trimmed.charCodeAt(r) <= 32) r--;
+    if (l < r && trimmed.charCodeAt(l) === 40 && trimmed.charCodeAt(r) === 41) {
+      maxPairs++;
+      l++;
+      r--;
+      interiorStart = l;
+      interiorEnd = r + 1;
     } else {
       break;
     }
   }
-  return current;
+
+  if (maxPairs === 0) {
+    return trimmed;
+  }
+
+  let depth = maxPairs;
+  let minDepth = maxPairs;
+  let templateDepth = 0;
+  let inTemplateText = false;
+  let i = interiorStart;
+
+  while (i < interiorEnd) {
+    const code = trimmed.charCodeAt(i);
+    if (inTemplateText) {
+      if (code === 92 /* \\ */ && i + 1 < interiorEnd) {
+        i += 2;
+        continue;
+      }
+      if (code === 96 /* ` */) {
+        inTemplateText = false;
+        i++;
+        continue;
+      }
+      if (code === 36 /* $ */ && i + 1 < interiorEnd && trimmed.charCodeAt(i + 1) === 123 /* { */) {
+        inTemplateText = false;
+        templateDepth++;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    if (templateDepth > 0) {
+      if (code === 123 /* { */) {
+        templateDepth++;
+      } else if (code === 125 /* } */) {
+        templateDepth--;
+        inTemplateText = true;
+        i++;
+        continue;
+      }
+    }
+
+    if (code === 96 /* ` */) {
+      inTemplateText = true;
+      i++;
+      continue;
+    }
+
+    if (code === 39 /* ' */ || code === 34 /* " */) {
+      i++;
+      while (i < interiorEnd) {
+        const sc = trimmed.charCodeAt(i);
+        if (sc === 92 && i + 1 < interiorEnd) {
+          i += 2;
+          continue;
+        }
+        if (sc === code) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (code === 47 /* / */ && i + 1 < interiorEnd) {
+      const next = trimmed.charCodeAt(i + 1);
+      if (next === 47) {
+        const nl = trimmed.indexOf('\n', i + 2);
+        i = nl === -1 || nl >= interiorEnd ? interiorEnd : nl + 1;
+        continue;
+      }
+      if (next === 42) {
+        const cl = trimmed.indexOf('*/', i + 2);
+        i = cl === -1 || cl >= interiorEnd ? interiorEnd : cl + 2;
+        continue;
+      }
+    }
+
+    if (code === 40 /* ( */) {
+      depth++;
+    } else if (code === 41 /* ) */) {
+      depth--;
+      if (depth < minDepth) {
+        minDepth = depth;
+        if (minDepth === 0) {
+          return trimmed;
+        }
+      }
+    }
+    i++;
+  }
+
+  if (depth !== maxPairs) {
+    return trimmed;
+  }
+
+  const stripCount = Math.min(maxPairs, minDepth);
+  if (stripCount === 0) {
+    return trimmed;
+  }
+
+  let left = 0;
+  let right = len - 1;
+  for (let k = 0; k < stripCount; k++) {
+    while (left < right && trimmed.charCodeAt(left) <= 32) left++;
+    while (right > left && trimmed.charCodeAt(right) <= 32) right--;
+    left++;
+    right--;
+  }
+  while (left <= right && trimmed.charCodeAt(left) <= 32) left++;
+  while (right >= left && trimmed.charCodeAt(right) <= 32) right--;
+
+  return trimmed.slice(left, right + 1);
 }
 
 function isSanitizedByDomPurify(expr: string): boolean {

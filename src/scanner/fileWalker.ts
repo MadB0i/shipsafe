@@ -142,11 +142,21 @@ export interface ReadSingleFileResult {
   readonly skippedReason?: SkippedFileReason;
 }
 
+type GlobToken =
+  | { readonly kind: 'globstar' }
+  | { readonly kind: 'globstarSlash' }
+  | { readonly kind: 'slashGlobstarSlash' }
+  | { readonly kind: 'slashGlobstar' }
+  | { readonly kind: 'star' }
+  | { readonly kind: 'qmark' }
+  | { readonly kind: 'char'; readonly value: string }
+  | { readonly kind: 'class'; readonly negated: boolean; readonly ranges: ReadonlyArray<readonly [number, number]>; readonly singles: ReadonlySet<string> };
+
 interface GitIgnoreRule {
   readonly baseDirRel: string;
   readonly negated: boolean;
   readonly dirOnly: boolean;
-  readonly regex: RegExp;
+  readonly tokens: readonly GlobToken[];
 }
 
 /** Convert OS-specific path separators to POSIX forward slashes. */
@@ -188,39 +198,95 @@ function isLockfile(fileName: string): boolean {
   return SKIPPED_LOCKFILES_LOWER.has(fileName.toLowerCase());
 }
 
-function escapeRegexChar(ch: string): string {
-  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** Strip unescaped trailing spaces in a .gitignore pattern line. */
-function stripUnescapedTrailingSpaces(line: string): string {
-  let end = line.length;
-  while (end > 0 && line[end - 1] === ' ') {
-    let backslashCount = 0;
-    let idx = end - 2;
-    while (idx >= 0 && line[idx] === '\\') {
-      backslashCount++;
-      idx--;
+/** Parse a gitignore character class interior into a non-backtracking matcher spec. */
+function parseCharClassToken(inner: string): GlobToken {
+  if (inner.length === 0) {
+    return { kind: 'char', value: '[' };
+  }
+  let idx = 0;
+  let negated = false;
+  if (inner[0] === '!' || inner[0] === '^') {
+    negated = true;
+    idx = 1;
+  }
+  const ranges: Array<readonly [number, number]> = [];
+  const singles = new Set<string>();
+  const readChar = (): string | null => {
+    if (idx >= inner.length) {
+      return null;
     }
-    if (backslashCount % 2 === 1) {
+    if (inner[idx] === '\\' && idx + 1 < inner.length) {
+      const ch = inner[idx + 1];
+      idx += 2;
+      return ch;
+    }
+    const ch = inner[idx];
+    idx += 1;
+    return ch;
+  };
+  while (idx < inner.length) {
+    const ch = readChar();
+    if (ch === null) {
       break;
     }
-    end--;
+    if (idx + 1 < inner.length && inner[idx] === '-') {
+      idx += 1;
+      const endCh = readChar();
+      if (endCh !== null) {
+        const lo = ch.charCodeAt(0);
+        const hi = endCh.charCodeAt(0);
+        if (lo <= hi) {
+          ranges.push([lo, hi]);
+        } else {
+          ranges.push([hi, lo]);
+        }
+        continue;
+      }
+      singles.add('-');
+    }
+    if (ch !== '/') {
+      singles.add(ch);
+    }
   }
-  return line.slice(0, end);
+  return { kind: 'class', negated, ranges, singles };
 }
 
-/** Convert a parsed gitignore glob body into a regex body without anchors. */
-function globBodyToRegex(pattern: string): string {
-  let out = '';
-  let i = 0;
+function matchesCharClass(token: Extract<GlobToken, { kind: 'class' }>, ch: string): boolean {
+  // Never match '/' inside gitignore character classes
+  if (ch === '/') {
+    return false;
+  }
+  const code = ch.charCodeAt(0);
+  let hit = token.singles.has(ch);
+  if (!hit) {
+    for (let i = 0; i < token.ranges.length; i++) {
+      const [lo, hi] = token.ranges[i];
+      if (code >= lo && code <= hi) {
+        hit = true;
+        break;
+      }
+    }
+  }
+  return token.negated ? !hit : hit;
+}
 
+/**
+ * Compile a gitignore glob body into non-backtracking tokens matched via O(m * n) DP.
+ * Collapses adjacent `*` wildcards and supports `*`, `**`, `?`, and `[...]` classes.
+ */
+function tokenizeGlobBody(pattern: string, anchored: boolean): GlobToken[] {
+  const tokens: GlobToken[] = [];
+  if (!anchored) {
+    tokens.push({ kind: 'globstarSlash' });
+  }
+
+  let i = 0;
   while (i < pattern.length) {
     const ch = pattern[i];
 
     // Escaped character
     if (ch === '\\' && i + 1 < pattern.length) {
-      out += escapeRegexChar(pattern[i + 1]);
+      tokens.push({ kind: 'char', value: pattern[i + 1] });
       i += 2;
       continue;
     }
@@ -233,35 +299,37 @@ function globBodyToRegex(pattern: string): string {
 
       if (prevIsStartOrSlash && nextIsEndOrSlash) {
         if (i === 0 && nextIdx === pattern.length) {
-          out += '.*';
+          tokens.push({ kind: 'globstar' });
           i += 2;
           continue;
         }
         if (i === 0 && pattern[nextIdx] === '/') {
-          out += '(?:.*/)?';
+          tokens.push({ kind: 'globstarSlash' });
           i += 3;
+          while (pattern.slice(i, i + 3) === '**/') {
+            i += 3;
+          }
           continue;
         }
         if (i > 0 && pattern[i - 1] === '/' && nextIdx === pattern.length) {
-          // Preceding '/' was already processed? Look back: we handle '/**' lookahead below,
-          // but handle defensive fallback here too.
-          out += '.*';
+          tokens.push({ kind: 'globstar' });
           i += 2;
           continue;
         }
       }
 
-      // Any other '**' inside a path segment behaves like '*'
-      out += '[^/]*';
+      // Any other '**' inside a path segment behaves like collapsed '*'
+      if (tokens[tokens.length - 1]?.kind !== 'star') {
+        tokens.push({ kind: 'star' });
+      }
       i += 2;
       continue;
     }
 
     // Lookahead for '/**/' or trailing '/**'
     if (ch === '/' && pattern.slice(i, i + 4) === '/**/') {
-      out += '(?:/|/.*/)';
+      tokens.push({ kind: 'slashGlobstarSlash' });
       i += 4;
-      // Consume redundant chained '**/' segments such as 'a/**/**/b'
       while (pattern.slice(i, i + 3) === '**/') {
         i += 3;
       }
@@ -269,19 +337,21 @@ function globBodyToRegex(pattern: string): string {
     }
 
     if (ch === '/' && i + 3 === pattern.length && pattern.slice(i) === '/**') {
-      out += '/.*';
+      tokens.push({ kind: 'slashGlobstar' });
       i += 3;
       continue;
     }
 
     if (ch === '*') {
-      out += '[^/]*';
+      if (tokens[tokens.length - 1]?.kind !== 'star') {
+        tokens.push({ kind: 'star' });
+      }
       i += 1;
       continue;
     }
 
     if (ch === '?') {
-      out += '[^/]';
+      tokens.push({ kind: 'qmark' });
       i += 1;
       continue;
     }
@@ -290,20 +360,129 @@ function globBodyToRegex(pattern: string): string {
       const closingIdx = findClosingBracket(pattern, i + 1);
       if (closingIdx !== -1) {
         const inner = pattern.slice(i + 1, closingIdx);
-        out += buildCharacterClass(inner);
+        tokens.push(parseCharClassToken(inner));
         i = closingIdx + 1;
         continue;
       }
-      out += '\\[';
+      tokens.push({ kind: 'char', value: '[' });
       i += 1;
       continue;
     }
 
-    out += escapeRegexChar(ch);
+    tokens.push({ kind: 'char', value: ch });
     i += 1;
   }
 
-  return out;
+  return tokens;
+}
+
+/**
+ * Deterministic, zero-backtracking O(m * n) DP glob matcher (ReDoS-proof).
+ */
+function matchGlobTokens(tokens: readonly GlobToken[], target: string): boolean {
+  const tLen = target.length;
+  let prev = new Uint8Array(tLen + 1);
+  let curr = new Uint8Array(tLen + 1);
+  prev[0] = 1;
+
+  for (let ti = 0; ti < tokens.length; ti++) {
+    const tok = tokens[ti];
+    curr.fill(0);
+
+    switch (tok.kind) {
+      case 'char':
+        for (let j = 1; j <= tLen; j++) {
+          if (prev[j - 1] && target[j - 1] === tok.value) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      case 'qmark':
+        for (let j = 1; j <= tLen; j++) {
+          if (prev[j - 1] && target[j - 1] !== '/') {
+            curr[j] = 1;
+          }
+        }
+        break;
+      case 'class':
+        for (let j = 1; j <= tLen; j++) {
+          if (prev[j - 1] && matchesCharClass(tok, target[j - 1])) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      case 'star': {
+        let active = false;
+        for (let j = 0; j <= tLen; j++) {
+          if (prev[j]) {
+            active = true;
+          } else if (j > 0 && target[j - 1] === '/') {
+            active = false;
+          }
+          if (active) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      }
+      case 'globstar': {
+        let seen = false;
+        for (let j = 0; j <= tLen; j++) {
+          if (prev[j]) {
+            seen = true;
+          }
+          if (seen) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      }
+      case 'globstarSlash': {
+        let seen = false;
+        for (let j = 0; j <= tLen; j++) {
+          if (prev[j]) {
+            seen = true;
+          }
+          if (prev[j] || (seen && j > 0 && target[j - 1] === '/')) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      }
+      case 'slashGlobstarSlash': {
+        let sawStartSlash = false;
+        for (let j = 1; j <= tLen; j++) {
+          if (target[j - 1] === '/') {
+            if (sawStartSlash || prev[j - 1]) {
+              curr[j] = 1;
+            }
+            if (prev[j - 1]) {
+              sawStartSlash = true;
+            }
+          }
+        }
+        break;
+      }
+      case 'slashGlobstar': {
+        let seen = false;
+        for (let j = 1; j <= tLen; j++) {
+          if (prev[j - 1] && target[j - 1] === '/') {
+            seen = true;
+          }
+          if (seen) {
+            curr[j] = 1;
+          }
+        }
+        break;
+      }
+    }
+
+    const swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+
+  return prev[tLen] === 1;
 }
 
 function findClosingBracket(pattern: string, startIdx: number): number {
@@ -327,18 +506,22 @@ function findClosingBracket(pattern: string, startIdx: number): number {
   return -1;
 }
 
-function buildCharacterClass(inner: string): string {
-  if (inner.length === 0) {
-    return '\\[\\]';
+/** Strip unescaped trailing spaces in a .gitignore pattern line. */
+function stripUnescapedTrailingSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line[end - 1] === ' ') {
+    let backslashCount = 0;
+    let idx = end - 2;
+    while (idx >= 0 && line[idx] === '\\') {
+      backslashCount++;
+      idx--;
+    }
+    if (backslashCount % 2 === 1) {
+      break;
+    }
+    end--;
   }
-  let content = inner;
-  let prefix = '';
-  if (content[0] === '!' || content[0] === '^') {
-    prefix = '^';
-    content = content.slice(1);
-  }
-  // Prevent matching '/' inside character classes per gitignore spec
-  return `[${prefix}${content.replace(/\//g, '')}]`;
+  return line.slice(0, end);
 }
 
 /** Parse a `.gitignore` file's contents scoped to `baseDirRel` ('' for workspace root). */
@@ -396,19 +579,12 @@ export function parseGitIgnoreRules(content: string, baseDirRel = ''): GitIgnore
       continue;
     }
 
-    const bodyRegex = globBodyToRegex(pattern);
-    const fullRegexStr = anchored ? `^${bodyRegex}$` : `^(?:.*/)?${bodyRegex}$`;
-
-    try {
-      rules.push({
-        baseDirRel: normalizedBase,
-        negated,
-        dirOnly,
-        regex: new RegExp(fullRegexStr),
-      });
-    } catch {
-      // Ignore malformed regex patterns from corrupted .gitignore lines
-    }
+    rules.push({
+      baseDirRel: normalizedBase,
+      negated,
+      dirOnly,
+      tokens: tokenizeGlobBody(pattern, anchored),
+    });
   }
 
   return rules;
@@ -478,7 +654,7 @@ export class GitIgnoreMatcher {
         continue;
       }
 
-      if (rule.regex.test(relToBase)) {
+      if (matchGlobTokens(rule.tokens, relToBase)) {
         ignored = !rule.negated;
       }
     }
@@ -851,6 +1027,24 @@ export async function inferWorkspaceRoot(filePath: string): Promise<string> {
   }
 }
 
+async function isRealPathWithinRoot(
+  targetPath: string,
+  realRootPath: string
+): Promise<boolean> {
+  try {
+    const realTarget = await fs.realpath(targetPath);
+    const normTarget = process.platform === 'win32' ? realTarget.toLowerCase() : realTarget;
+    const normRoot = process.platform === 'win32' ? realRootPath.toLowerCase() : realRootPath;
+    if (normTarget === normRoot) {
+      return false;
+    }
+    const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : `${normRoot}${path.sep}`;
+    return normTarget.startsWith(rootWithSep);
+  } catch {
+    return false;
+  }
+}
+
 async function loadIgnoreChainForFile(
   workspaceRoot: string,
   relativeDirPosix: string,
@@ -867,6 +1061,13 @@ async function loadIgnoreChainForFile(
       ? new GitIgnoreMatcher(parseGitIgnoreRules(extraIgnoreGlobs.join('\n'), ''))
       : new GitIgnoreMatcher();
   const gitignorePaths: string[] = [];
+
+  let realRoot: string;
+  try {
+    realRoot = await fs.realpath(workspaceRoot);
+  } catch {
+    return { matcher, shipsafeMatcher, gitignorePaths };
+  }
 
   const dirSegments = relativeDirPosix && relativeDirPosix !== '.'
     ? relativeDirPosix.split('/').filter(Boolean)
@@ -885,8 +1086,13 @@ async function loadIgnoreChainForFile(
   for (const dir of dirsToCheck) {
     const gitignoreAbs = path.join(dir.abs, '.gitignore');
     try {
-      const stat = await fs.stat(gitignoreAbs);
-      if (stat.isFile() && stat.size <= maxFileSizeBytes) {
+      const stat = await fs.lstat(gitignoreAbs);
+      if (
+        !stat.isSymbolicLink() &&
+        stat.isFile() &&
+        stat.size <= maxFileSizeBytes &&
+        (await isRealPathWithinRoot(gitignoreAbs, realRoot))
+      ) {
         const content = await fs.readFile(gitignoreAbs, 'utf8');
         matcher = matcher.extend(content, dir.rel);
         gitignorePaths.push(dir.rel ? `${dir.rel}/.gitignore` : '.gitignore');
@@ -897,8 +1103,13 @@ async function loadIgnoreChainForFile(
 
     const ssIgnoreAbs = path.join(dir.abs, '.shipsafeignore');
     try {
-      const stat = await fs.stat(ssIgnoreAbs);
-      if (stat.isFile() && stat.size <= maxFileSizeBytes) {
+      const stat = await fs.lstat(ssIgnoreAbs);
+      if (
+        !stat.isSymbolicLink() &&
+        stat.isFile() &&
+        stat.size <= maxFileSizeBytes &&
+        (await isRealPathWithinRoot(ssIgnoreAbs, realRoot))
+      ) {
         const content = await fs.readFile(ssIgnoreAbs, 'utf8');
         shipsafeMatcher = shipsafeMatcher.extend(content, dir.rel);
       }
@@ -987,13 +1198,25 @@ export async function readSingleFile(
 
   let stat;
   try {
-    stat = await fs.stat(resolvedFile);
+    stat = await fs.lstat(resolvedFile);
   } catch {
     return { file: null, workspace, skippedReason: 'not-found' };
   }
 
-  if (!stat.isFile()) {
+  if (stat.isSymbolicLink() || !stat.isFile()) {
     return { file: null, workspace, skippedReason: 'not-a-file' };
+  }
+
+  // Enforce realpath workspace containment (blocks parent-directory symlinks escaping root)
+  if (isInsideWorkspace) {
+    try {
+      const realRoot = await fs.realpath(resolvedRoot);
+      if (!(await isRealPathWithinRoot(resolvedFile, realRoot))) {
+        return { file: null, workspace, skippedReason: 'not-a-file' };
+      }
+    } catch {
+      return { file: null, workspace, skippedReason: 'not-a-file' };
+    }
   }
 
   if (stat.size > maxFileSizeBytes) {

@@ -2,6 +2,17 @@
 
 All notable changes to **ShipSafe** will be documented in this file.
 
+## [0.3.1] - 2026-12-25
+
+### Security & Hardening
+- **`R-01` (Arbitrary File Edit Defense):** Locked `shipsafe.ignoreFinding` strictly to authoritative findings in `DiagnosticsManager`, validated `ruleId` against `/^SS-(?:SEC|CFG)-\d{3}$/`, enforced `realpath`-verified workspace containment, and blocked `//` inline comments inside `.json`/`.jsonc`/`.ipynb` files.
+- **`R-02` (Symlink & Workspace Containment Parity):** Enforced `lstat` + `realpath` containment across `readSingleFile()`, `loadIgnoreChainForFile()`, and `openFinding()` (blocking parent-directory symlinks escaping workspace root).
+- **`R-04` (Hover Markdown Hardening):** Narrowed `markdown.isTrusted` to `{ enabledCommands: [...] }`, percent-encoded `(` / `)` in command URI args, and escaped Markdown control characters in `ruleId`, `title`, and `explanation`/`message`.
+- **`R-05` (DB URI Query-String Redaction):** Added canonical `SENSITIVE_QUERY_PARAM_SOURCE` and `redactUriQuerySecrets()` across `fixPromptBuilder.ts` and pre-commit hook stderr previews.
+- **`R-06`, `R-08`, `R-09` (ReDoS & Tail-Latency Elimination):** Replaced backtracking `DIRECTIVE_RE` with an `O(n)` parser (`suppression.ts` & hook), replaced backtracking `.gitignore`/`.shipsafeignore` regexes with a deterministic zero-backtracking `O(m * n)` DP glob matcher (`fileWalker.ts`), and linearized `scanDbUris`, `redactPemBlocks`, and `stripOuterParens`.
+- **`R-07` & `R-13` (Pre-Commit Guard Parity):** Scoped NUL binary check to leading 8 KB, printed stderr warnings for staged `>500 KB` skips, parsed split `.ipynb` chunks, inspected `.cursor/mcp.json` / `mcp.json` (`SS-SEC-014`), checked webhook secret segments (not team/channel IDs) in `isPlaceholder`, and deduplicated `'whsec_'` in `KNOWN_SAFE_PREFIXES`.
+- **`R-10`, `R-11`, `R-12`, `R-14` (Supply Chain & Hygiene):** Added `permissions: contents: read` and SHA-pinned `actions/checkout` (`v4.4.0`) and `actions/setup-node` (`v4.4.0`) in `.github/workflows/ci.yml`, set `password: true` on license input, updated stale `"21 security rules"` prompt copy to `24`, bounded Webview message strings to `<= 1024` chars, and synced `package-lock.json` version.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

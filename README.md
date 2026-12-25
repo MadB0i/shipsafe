@@ -10,7 +10,7 @@ Catches leaked API keys, MCP config secrets, and misconfigured database rules lo
 
 <p>
   <a href="https://github.com/MadB0i/shipsafe/actions/workflows/ci.yml"><img src="https://github.com/MadB0i/shipsafe/actions/workflows/ci.yml/badge.svg?style=flat-square" alt="CI Status" /></a>
-  <a href="https://open-vsx.org/extension/shipsafe/shipsafe-security"><img src="https://img.shields.io/badge/Open_VSX-v0.3.0-0F172A?style=flat-square" alt="Open VSX v0.3.0" /></a>
+  <a href="https://open-vsx.org/extension/shipsafe/shipsafe-security"><img src="https://img.shields.io/badge/Open_VSX-v0.3.1-0F172A?style=flat-square" alt="Open VSX v0.3.1" /></a>
   <img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="License: MIT" />
 </p>
 
